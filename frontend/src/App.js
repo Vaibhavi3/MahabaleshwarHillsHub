@@ -94,14 +94,12 @@ function App() {
           <Route path="/help" element={<Help />} />
           <Route path="/track-order" element={<TrackOrder />} />
           <Route path="/auth" element={<Auth />} />
-          <Route
-            path="/checkout"
-            element={
-              <ProtectedRoute>
-                <Checkout />
-              </ProtectedRoute>
-            }
-          />
+          {/* Not behind ProtectedRoute: a guest with items in the bag lands on this
+              page directly, and Checkout itself shows an inline "Login" step first
+              (mobile OTP, no page redirect) instead of bouncing them to /auth and
+              losing the checkout flow - matching how Myntra/Ajio/Nykaa gate order
+              placement with a login step inside checkout rather than a separate page. */}
+          <Route path="/checkout" element={<Checkout />} />
           <Route
             path="/orders"
             element={
