@@ -73,6 +73,12 @@ export const api = {
   getCategories: () => {
     return client.get('/categories');
   },
+  styleFinder: (params) => {
+    return client.get('/products/style-finder', { params });
+  },
+  getMyStyle: (limit = 8) => {
+    return client.get('/products/my-style', { params: { limit } });
+  },
   getCategoryMenu: () => {
     return client.get('/categories/menu');
   },
