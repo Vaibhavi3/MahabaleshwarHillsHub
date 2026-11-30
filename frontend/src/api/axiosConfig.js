@@ -21,6 +21,14 @@ export const getImageUrl = (path) => {
 // the photo id the review response gives us.
 export const getReviewPhotoUrl = (photoId) => `${API_URL}/reviews/photos/${photoId}`;
 
+// A product's *shareable* link is deliberately NOT its plain frontend URL.
+// This SPA renders entirely client-side, so WhatsApp/Facebook/Twitter link
+// previews (which never run app JS) would otherwise show nothing but the
+// site's generic title. This hits a tiny server-rendered page on the API
+// instead, which carries real Open Graph tags for the product and then
+// redirects a human visitor straight on to the actual product page.
+export const getProductShareUrl = (productId) => `${ASSET_BASE_URL}/share/products/${productId}`;
+
 const client = axios.create({ baseURL: API_URL });
 
 client.interceptors.request.use((config) => {
