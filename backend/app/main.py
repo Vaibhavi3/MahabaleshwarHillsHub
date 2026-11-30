@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.database import engine, Base
-from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections
+from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, social_share
 import logging
 
 # Configure logging
@@ -58,6 +58,9 @@ app.include_router(support.router, prefix="/api", tags=["support"])
 app.include_router(search.router, prefix="/api", tags=["search"])
 app.include_router(notifications.router, prefix="/api", tags=["notifications"])
 app.include_router(collections.router, prefix="/api", tags=["collections"])
+# Deliberately NOT under /api - this is a public, human-shareable link
+# (pasted into WhatsApp/social, not called by the frontend app).
+app.include_router(social_share.router, tags=["social-share"])
 
 
 @app.get("/")
