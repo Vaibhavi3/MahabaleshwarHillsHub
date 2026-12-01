@@ -25,6 +25,11 @@ class User(Base):
     lifetime_spend = Column(Float, default=0, nullable=False, server_default="0")
     referral_code = Column(String(20), unique=True, index=True)
     stripe_customer_id = Column(String(255), nullable=True)
+    # Saved foot length (cm), measured the same way as the Size & Fit Guide's
+    # "How to Measure" steps. Lets every product page show a personalised fit
+    # match instead of making the customer re-measure and re-check the chart
+    # on every listing, like Myntra/Ajio's saved "My Size" profile.
+    foot_length_cm = Column(Float, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

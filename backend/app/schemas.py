@@ -26,6 +26,7 @@ class UserUpdate(BaseModel):
     state: Optional[str] = None
     postal_code: Optional[str] = None
     country: Optional[str] = None
+    foot_length_cm: Optional[float] = Field(None, ge=5, le=40)
 
 
 class PasswordChangeRequest(BaseModel):
@@ -37,6 +38,7 @@ class UserResponse(UserBase):
     is_active: bool
     is_admin: bool
     loyalty_points: int = 0
+    foot_length_cm: Optional[float] = None
     created_at: datetime
 
     class Config:
