@@ -1,25 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import api from '../api/axiosConfig';
 import { clearCart } from '../features/cartSlice';
+import { setUser } from '../features/authSlice';
 import { FiTruck, FiShield, FiCheck, FiAward, FiGift, FiX, FiPackage, FiCreditCard } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AddressBook from '../components/AddressBook';
+import PhoneOtpLogin from '../components/PhoneOtpLogin';
 import { computeMultibuyDiscount } from '../utils/multibuy';
 
+const LOGIN_STEP = { key: 'login', label: 'Login' };
 const CHECKOUT_STEPS = [
   { key: 'address', label: 'Shipping' },
   { key: 'payment', label: 'Payment' },
 ];
 
-const CheckoutProgress = ({ step }) => {
-  const activeIndex = CHECKOUT_STEPS.findIndex((s) => s.key === step);
+const CheckoutProgress = ({ step, steps }) => {
+  const activeIndex = steps.findIndex((s) => s.key === step);
   return (
     <div className="flex items-center mb-8 max-w-sm">
-      {CHECKOUT_STEPS.map((s, i) => {
+      {steps.map((s, i) => {
         const isDone = i < activeIndex;
         const isActive = i === activeIndex;
         return (
@@ -40,7 +43,7 @@ const CheckoutProgress = ({ step }) => {
                 {s.label}
               </span>
             </div>
-            {i < CHECKOUT_STEPS.length - 1 && (
+            {i < steps.length - 1 && (
               <div className={`flex-1 h-0.5 mx-3 ${isDone ? 'bg-brand' : 'bg-gray-200'}`} />
             )}
           </React.Fragment>
@@ -253,10 +256,14 @@ const Checkout = () => {
   const items = buyNowItem ? [buyNowItem] : cartItems;
   const couponCode = buyNowItem ? null : cartCouponCode;
   const discountAmount = buyNowItem ? 0 : cartDiscountAmount;
+  const { token } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const [step, setStep] = useState('address');
+  // A guest lands on this page straight from the bag - steps start with an
+  // inline login before shipping/payment instead of a redirect to /auth.
+  const steps = token ? CHECKOUT_STEPS : [LOGIN_STEP, ...CHECKOUT_STEPS];
+  const [step, setStep] = useState(token ? 'address' : 'login');
   const [order, setOrder] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [submitting, setSubmitting] = useState(false);
@@ -289,13 +296,20 @@ const Checkout = () => {
   const total = Math.max(0, totalBeforeGiftCard - giftCardAmount);
 
   useEffect(() => {
+    if (!token) return;
     api.getLoyaltyBalance()
       .then((response) => setRewardsBalance(response.data.points_balance))
       .catch(() => {});
     api.getSavedCards()
       .then((response) => setSavedCards(response.data))
       .catch(() => {});
-  }, []);
+  }, [token]);
+
+  const handleInlineLogin = (user, newToken) => {
+    dispatch(setUser({ user, token: newToken }));
+    toast.success('Logged in - continue to shipping');
+    setStep('address');
+  };
 
   const handleApplyGiftCard = async (e) => {
     e.preventDefault();
@@ -366,7 +380,7 @@ const Checkout = () => {
     navigate('/orders');
   };
 
-  if (items.length === 0 && step === 'address') {
+  if (items.length === 0 && step !== 'payment') {
     return <div className="container mx-auto px-4 py-16 text-center text-gray-600">Your cart is empty</div>;
   }
 
@@ -378,10 +392,24 @@ const Checkout = () => {
           Buying this item directly - anything already in your bag is untouched.
         </p>
       )}
-      <CheckoutProgress step={step} />
+      <CheckoutProgress step={step} steps={steps} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <div className="bg-white rounded-lg shadow p-6">
-          {step === 'address' ? (
+          {step === 'login' ? (
+            <div className="space-y-4">
+              <h2 className="text-xl font-semibold mb-1">Login to Continue</h2>
+              <p className="text-sm text-muted mb-4">
+                Enter your mobile number to place this order - no password needed.
+              </p>
+              <PhoneOtpLogin onLoggedIn={handleInlineLogin} />
+              <p className="text-xs text-muted text-center pt-2 border-t">
+                Trouble with OTP?{' '}
+                <Link to="/auth" state={{ from: '/checkout' }} className="text-brand font-bold hover:underline">
+                  Login with username &amp; password instead
+                </Link>
+              </p>
+            </div>
+          ) : step === 'address' ? (
             <div className="space-y-4">
               <h2 className="text-xl font-semibold mb-2">Shipping Address</h2>
               <AddressBook selectable onSelect={setSelectedAddress} />
