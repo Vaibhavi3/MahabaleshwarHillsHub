@@ -21,37 +21,33 @@ import uuid
 router = APIRouter()
 
 
-def _attach_already_reviewed(db: Session, orders: list) -> None:
-    """Mark each order item with whether its order's owner has already
-    reviewed that product, so "Rate & Review" on Your Orders only shows
-    where it still helps. A transient attribute computed fresh per
-    request - never persisted, and one review per user+product is the
-    same rule create_review already enforces."""
-    product_ids = {item.product_id for order in orders for item in order.items}
-    if not product_ids:
-        return
-
-    reviewed_by_user: dict = {}
-    for order in orders:
-        reviewed = reviewed_by_user.get(order.user_id)
-        if reviewed is None:
-            reviewed = {
-                row.product_id
-                for row in db.query(models.Review.product_id).filter(
-                    models.Review.user_id == order.user_id,
-                    models.Review.product_id.in_(product_ids),
-                )
-            }
-            reviewed_by_user[order.user_id] = reviewed
-        for item in order.items:
-            item.already_reviewed = item.product_id in reviewed
-
-
 # Statuses from which a customer may still self-cancel. Once an order has
 # shipped it's already in the courier's hands, so cancellation has to go
 # through support instead (matches Myntra/Nykaa/Ajio's "cancel before
 # shipped" rule).
 CANCELLABLE_STATUSES = {"pending", "confirmed"}
+
+
+def _mark_reviewed_items(db: Session, user_id: int, orders: list[models.Order]) -> list[models.Order]:
+    """Flag each order item with whether this user has already reviewed its
+    product, so the order history page knows when to show "Rate & Review"
+    vs "Reviewed". Computed fresh from the reviews table every request -
+    never persisted on the order item itself."""
+    product_ids = {item.product_id for order in orders for item in order.items}
+    if not product_ids:
+        return orders
+
+    reviewed_product_ids = {
+        row[0]
+        for row in db.query(models.Review.product_id).filter(
+            models.Review.user_id == user_id,
+            models.Review.product_id.in_(product_ids),
+        )
+    }
+    for order in orders:
+        for item in order.items:
+            item.reviewed = item.product_id in reviewed_product_ids
+    return orders
 
 
 @router.post("/orders", response_model=schemas.OrderResponse)
@@ -60,14 +56,22 @@ def create_order(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-    """Create new order from cart"""
-    cart = db.query(models.Cart).filter(models.Cart.user_id == current_user.id).first()
-    if not cart:
-        raise HTTPException(status_code=404, detail="Cart not found")
-    
-    cart_items = db.query(models.CartItem).filter(models.CartItem.cart_id == cart.id).all()
-    if not cart_items:
-        raise HTTPException(status_code=400, detail="Cart is empty")
+    """Create new order from cart, or from an explicit "Buy Now" item list
+    that bypasses the account cart entirely - a direct-from-PDP purchase
+    never reads from, or clears, whatever the shopper already has saved
+    in their bag."""
+    is_buy_now = bool(order.buy_now_items)
+    cart = None
+    if is_buy_now:
+        cart_items = order.buy_now_items
+    else:
+        cart = db.query(models.Cart).filter(models.Cart.user_id == current_user.id).first()
+        if not cart:
+            raise HTTPException(status_code=404, detail="Cart not found")
+
+        cart_items = db.query(models.CartItem).filter(models.CartItem.cart_id == cart.id).all()
+        if not cart_items:
+            raise HTTPException(status_code=400, detail="Cart is empty")
 
     try:
         products_by_id = {}
@@ -173,7 +177,8 @@ def create_order(
             db.add(order_item)
             product.stock -= item.quantity
 
-        db.query(models.CartItem).filter(models.CartItem.cart_id == cart.id).delete()
+        if not is_buy_now:
+            db.query(models.CartItem).filter(models.CartItem.cart_id == cart.id).delete()
 
         if coupon:
             coupon.used_count += 1
@@ -368,8 +373,7 @@ def get_user_orders(
 ):
     """Get all orders of current user"""
     orders = db.query(models.Order).filter(models.Order.user_id == current_user.id).all()
-    _attach_already_reviewed(db, orders)
-    return orders
+    return _mark_reviewed_items(db, current_user.id, orders)
 
 
 @router.get("/orders/admin/all", response_model=list[schemas.OrderResponse])
@@ -403,7 +407,8 @@ def get_order(
     if order.user_id != current_user.id and not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Not authorized")
 
-    _attach_already_reviewed(db, [order])
+    if order.user_id == current_user.id:
+        _mark_reviewed_items(db, current_user.id, [order])
     return order
 
 

@@ -9,7 +9,7 @@ import ReturnRequestModal from '../components/ReturnRequestModal';
 import ReturnRequestStatus from '../components/ReturnRequestStatus';
 import RateReviewModal from '../components/RateReviewModal';
 import { addToCart } from '../features/cartSlice';
-import { FiAward, FiDownload, FiRefreshCw, FiLifeBuoy, FiGift, FiLink, FiStar, FiCheck } from 'react-icons/fi';
+import { FiAward, FiDownload, FiRefreshCw, FiLifeBuoy, FiGift, FiLink, FiStar, FiCheckCircle } from 'react-icons/fi';
 
 const STATUS_COLORS = {
   pending: 'bg-yellow-100 text-yellow-800',
@@ -162,10 +162,12 @@ const Orders = () => {
   };
 
   const handleReviewSubmitted = (productId) => {
+    // One review covers the product everywhere, so flip the flag on every
+    // order item for that product, not just the one the modal was opened from.
     setOrders((prev) =>
       prev.map((o) => ({
         ...o,
-        items: o.items.map((it) => (it.product_id === productId ? { ...it, already_reviewed: true } : it)),
+        items: o.items.map((it) => (it.product_id === productId ? { ...it, reviewed: true } : it)),
       }))
     );
     setReviewTarget(null);
@@ -281,22 +283,6 @@ const Orders = () => {
                       </span>
                       <span className="text-gray-700">₹{(item.price * item.quantity).toFixed(2)}</span>
                     </div>
-                    {order.status === 'delivered' && (
-                      <div className="mt-2 ml-[60px]">
-                        {item.already_reviewed ? (
-                          <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                            <FiCheck size={13} /> Reviewed
-                          </span>
-                        ) : (
-                          <button
-                            onClick={() => setReviewTarget(item)}
-                            className="flex items-center gap-1 text-xs font-semibold uppercase text-brand hover:underline"
-                          >
-                            <FiStar size={13} /> Rate &amp; Review
-                          </button>
-                        )}
-                      </div>
-                    )}
                     {existingRequest ? (
                       <ReturnRequestStatus request={existingRequest} orderId={order.id} />
                     ) : (
@@ -313,6 +299,22 @@ const Orders = () => {
                           </span>
                         </div>
                       )
+                    )}
+                    {order.status === 'delivered' && (
+                      <div className="mt-2 ml-[60px]">
+                        {item.reviewed ? (
+                          <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                            <FiCheckCircle size={12} /> Reviewed
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => setReviewTarget({ order, item })}
+                            className="flex items-center gap-1 text-xs font-semibold uppercase text-brand hover:underline"
+                          >
+                            <FiStar size={12} /> Rate &amp; Review
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -392,7 +394,8 @@ const Orders = () => {
 
       {reviewTarget && (
         <RateReviewModal
-          item={reviewTarget}
+          item={reviewTarget.item}
+          orderNumber={reviewTarget.order.order_number}
           onClose={() => setReviewTarget(null)}
           onSubmitted={handleReviewSubmitted}
         />
