@@ -192,6 +192,10 @@ class OrderItemResponse(OrderItemCreate):
     order_id: int
     product_name: Optional[str] = None
     product_image: Optional[str] = None
+    cancelled: bool = False
+    cancellation_reason: Optional[str] = None
+    refund_amount: float = 0
+    refund_status: str = "none"
     # Whether the current user has already reviewed this item's product -
     # computed per-request from the reviews table, never stored. Drives the
     # "Rate & Review" CTA on the order history page.
@@ -199,6 +203,10 @@ class OrderItemResponse(OrderItemCreate):
 
     class Config:
         from_attributes = True
+
+
+class OrderItemCancelRequest(BaseModel):
+    reason: str
 
 
 class ProductPopularityResponse(BaseModel):
