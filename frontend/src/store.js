@@ -5,6 +5,7 @@ import productReducer from './features/productSlice';
 import wishlistReducer from './features/wishlistSlice';
 import savedForLaterReducer from './features/savedForLaterSlice';
 import uiReducer from './features/uiSlice';
+import salesReducer from './features/salesSlice';
 import cartSyncMiddleware from './store/cartSyncMiddleware';
 
 const store = configureStore({
@@ -15,6 +16,7 @@ const store = configureStore({
     wishlist: wishlistReducer,
     savedForLater: savedForLaterReducer,
     ui: uiReducer,
+    sales: salesReducer,
   },
   middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(cartSyncMiddleware),
 });
