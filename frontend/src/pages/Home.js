@@ -6,6 +6,7 @@ import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import RecentlyViewed from '../components/RecentlyViewed';
 import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
+import GiftSetsRail from '../components/GiftSetsRail';
 import toast from 'react-hot-toast';
 import { FiTruck, FiRefreshCw, FiShield, FiHeart } from 'react-icons/fi';
 import heroHills from '../assets/hero-hills.jpg';
@@ -152,6 +153,8 @@ const Home = () => {
       </section>
 
       <CollectionsRail />
+
+      <GiftSetsRail />
 
       <RecentlyViewed />
 

@@ -390,6 +390,19 @@ export const api = {
     client.post(`/admin/collections/${collectionId}/products`, { product_id: productId, display_order: displayOrder }),
   removeProductFromCollection: (collectionId, productId) =>
     client.delete(`/admin/collections/${collectionId}/products/${productId}`),
+
+  // Gift Set bundles (admin-curated combo packs at a real, admin-set price)
+  getBundles: () => client.get('/bundles'),
+  getBundleBySlug: (slug) => client.get(`/bundles/${slug}`),
+  getAdminBundles: () => client.get('/admin/bundles'),
+  getAdminBundle: (id) => client.get(`/admin/bundles/${id}`),
+  createBundle: (bundle) => client.post('/admin/bundles', bundle),
+  updateBundle: (id, bundle) => client.put(`/admin/bundles/${id}`, bundle),
+  deleteBundle: (id) => client.delete(`/admin/bundles/${id}`),
+  addProductToBundle: (bundleId, productId, quantity = 1, displayOrder = 0) =>
+    client.post(`/admin/bundles/${bundleId}/products`, { product_id: productId, quantity, display_order: displayOrder }),
+  removeProductFromBundle: (bundleId, productId) =>
+    client.delete(`/admin/bundles/${bundleId}/products/${productId}`),
 };
 
 export default api;
