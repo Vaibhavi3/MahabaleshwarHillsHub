@@ -105,6 +105,16 @@ class ProductResponse(ProductBase):
     class Config:
         from_attributes = True
 
+
+class UsualSizeResponse(BaseModel):
+    """Whether this logged-in shopper has previously ordered some size/colour
+    variant of this product line, and if so, which one - used to power a
+    "you usually order..." nudge instead of guessing a size."""
+    has_preference: bool
+    variant: Optional[ProductResponse] = None
+    ordered_count: int = 0
+    last_ordered_at: Optional[datetime] = None
+
 class AddressBase(BaseModel):
     label: str = Field("Home", max_length=20)
     full_name: str = Field(..., min_length=1, max_length=100)
@@ -145,6 +155,9 @@ class CartItemCreate(BaseModel):
 
 class CartItemUpdate(BaseModel):
     quantity: int = Field(..., ge=1)
+
+class CartItemSwap(BaseModel):
+    new_product_id: int
 
 class CartItemResponse(BaseModel):
     id: int
@@ -201,6 +214,10 @@ class OrderCreate(BaseModel):
     gift_card_code: Optional[str] = None
     is_gift: bool = False
     gift_message: Optional[str] = Field(None, max_length=300)
+    # "Buy Now" checkout: an explicit item list that bypasses the account
+    # cart entirely, so a direct-from-PDP purchase never reads from or
+    # clears whatever the shopper already has saved in their bag.
+    buy_now_items: Optional[List[CartItemCreate]] = None
 
 class OrderUpdate(BaseModel):
     status: Optional[str] = None
@@ -453,6 +470,16 @@ class WishlistItemResponse(BaseModel):
 
 class WishlistSyncRequest(BaseModel):
     product_ids: List[int] = Field(default_factory=list, max_length=200)
+
+
+class WishlistShareStatusResponse(BaseModel):
+    enabled: bool
+    token: Optional[str] = None
+
+
+class SharedWishlistResponse(BaseModel):
+    owner_first_name: Optional[str] = None
+    items: List[WishlistItemResponse]
 
 
 class SavedForLaterItemResponse(BaseModel):
@@ -771,6 +798,21 @@ class SupportTicketResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SupportTicketMessageCreate(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class SupportTicketMessageResponse(BaseModel):
+    id: int
+    ticket_id: int
+    sender_type: str
+    message: str
+    created_at: datetime
 
     class Config:
         from_attributes = True
