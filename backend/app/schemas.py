@@ -26,6 +26,7 @@ class UserUpdate(BaseModel):
     state: Optional[str] = None
     postal_code: Optional[str] = None
     country: Optional[str] = None
+    preferred_vibe: Optional[Literal["playful", "elegant", "cozy"]] = None
 
 
 class PasswordChangeRequest(BaseModel):
@@ -37,6 +38,7 @@ class UserResponse(UserBase):
     is_active: bool
     is_admin: bool
     loyalty_points: int = 0
+    preferred_vibe: Optional[str] = None
     created_at: datetime
 
     class Config:
@@ -716,6 +718,20 @@ class LoyaltyTransactionResponse(BaseModel):
 
 class RecommendationsForYouResponse(BaseModel):
     personalized: bool
+    products: List[ProductResponse] = []
+
+
+class StyleFinderResponse(BaseModel):
+    # False when no product matched every answer (including vibe) and the
+    # list below was broadened by dropping the vibe filter - so the UI can
+    # say so honestly instead of implying every result is a perfect match.
+    exact: bool
+    products: List[ProductResponse] = []
+
+
+class MyStyleResponse(BaseModel):
+    vibe: Optional[str] = None
+    vibe_label: Optional[str] = None
     products: List[ProductResponse] = []
 
 class ReferralItemResponse(BaseModel):
