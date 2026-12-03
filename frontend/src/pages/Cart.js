@@ -6,9 +6,10 @@ import { setSavedForLaterItems, mapSavedForLaterResponse } from '../features/sav
 import api, { getImageUrl } from '../api/axiosConfig';
 import OffersList from '../components/OffersList';
 import RecommendedForYou from '../components/RecommendedForYou';
-import { FiTrash2, FiTag, FiX, FiTruck, FiShield, FiPackage, FiBookmark, FiShoppingBag } from 'react-icons/fi';
+import { FiTrash2, FiTag, FiX, FiTruck, FiShield, FiPackage, FiBookmark, FiShoppingBag, FiGift } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { computeMultibuyDiscount } from '../utils/multibuy';
+import { computeBundleDiscount } from '../utils/bundles';
 
 const Cart = () => {
   const { items, couponCode, discountAmount } = useSelector((state) => state.cart);
@@ -20,6 +21,14 @@ const Cart = () => {
   const [applyingCode, setApplyingCode] = useState(null);
   const [savingId, setSavingId] = useState(null);
   const [movingId, setMovingId] = useState(null);
+  const [bundles, setBundles] = useState([]);
+
+  useEffect(() => {
+    api
+      .getBundles()
+      .then((res) => setBundles(res.data))
+      .catch(() => setBundles([]));
+  }, []);
 
   const handleSaveForLater = async (item) => {
     setSavingId(item.id);
@@ -67,8 +76,15 @@ const Cart = () => {
     (sum, item) => sum + (item.mrp > item.price ? (item.mrp - item.price) * item.quantity : 0),
     0
   );
-  const multibuy = computeMultibuyDiscount(items);
-  const subtotalAfterMultibuy = Math.max(0, subtotal - multibuy.amount);
+  const bundleDiscount = computeBundleDiscount(items, bundles);
+  // Units a matched Gift Set already spends don't also count toward Mix &
+  // Match eligibility - the same socks are never discounted twice.
+  const itemsAfterBundles = items.map((item) => ({
+    ...item,
+    quantity: Math.max(0, item.quantity - (bundleDiscount.consumed[item.id] || 0)),
+  }));
+  const multibuy = computeMultibuyDiscount(itemsAfterBundles);
+  const subtotalAfterMultibuy = Math.max(0, subtotal - multibuy.amount - bundleDiscount.amount);
   const total = Math.max(0, subtotalAfterMultibuy - discountAmount);
 
   // Re-validate the applied coupon whenever the cart total changes (e.g. a
@@ -229,6 +245,16 @@ const Cart = () => {
         ))}
       </div>
 
+      {bundleDiscount.amount > 0 && (
+        <div className="max-w-md ml-auto mb-4 flex items-start gap-2.5 bg-brand-light/20 border border-brand-light rounded-lg px-4 py-3">
+          <FiGift className="text-brand shrink-0 mt-0.5" />
+          <p className="text-sm text-ink">
+            <span className="font-bold">Gift Set savings applied!</span> You're saving ₹
+            {bundleDiscount.amount.toFixed(2)} on {bundleDiscount.applied.map((a) => a.title).join(', ')}.
+          </p>
+        </div>
+      )}
+
       {(multibuy.eligibleQuantity > 0 || multibuy.amount > 0) && (
         <div className="max-w-md ml-auto mb-4 flex items-start gap-2.5 bg-brand-light/20 border border-brand-light rounded-lg px-4 py-3">
           <FiPackage className="text-brand shrink-0 mt-0.5" />
@@ -282,6 +308,12 @@ const Cart = () => {
             <div className="flex justify-between text-emerald-700 font-semibold">
               <span>You saved on MRP</span>
               <span>₹{mrpSavings.toFixed(2)}</span>
+            </div>
+          )}
+          {bundleDiscount.amount > 0 && (
+            <div className="flex justify-between text-emerald-700 font-semibold">
+              <span>Gift Set savings</span>
+              <span>- ₹{bundleDiscount.amount.toFixed(2)}</span>
             </div>
           )}
           {multibuy.amount > 0 && (

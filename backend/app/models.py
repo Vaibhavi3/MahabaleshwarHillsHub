@@ -122,6 +122,7 @@ class Order(Base):
     coupon_code = Column(String(50))
     discount_amount = Column(Float, default=0)
     multibuy_discount_amount = Column(Float, default=0, nullable=False, server_default="0")
+    bundle_discount_amount = Column(Float, default=0, nullable=False, server_default="0")
     status = Column(String(20), default="pending")
     payment_status = Column(String(20), default="pending")
     payment_method = Column(String(50))
@@ -668,4 +669,47 @@ class CollectionProduct(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     collection = relationship("Collection", back_populates="items")
+    product = relationship("Product")
+
+
+class Bundle(Base):
+    """An admin-curated "Gift Set" - a handful of real catalogue products
+    sold together at a real, admin-set total price, inspired by Myntra/
+    Ajio's sock/innerwear combo packs and Nykaa's festive gift sets. The
+    saving is always genuine: computed from the real per-item prices at
+    order time (see app/utils/bundles.py), never an invented discount."""
+    __tablename__ = "bundles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(100), nullable=False)
+    slug = Column(String(120), unique=True, index=True, nullable=False)
+    description = Column(Text)
+    banner_image_url = Column(String(500))
+    bundle_price = Column(Float, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False, server_default="true")
+    display_order = Column(Integer, default=0, nullable=False, server_default="0")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    items = relationship(
+        "BundleProduct",
+        back_populates="bundle",
+        cascade="all, delete-orphan",
+        order_by="BundleProduct.display_order",
+    )
+
+
+class BundleProduct(Base):
+    """One product's membership (and required quantity) in a Gift Set
+    bundle."""
+    __tablename__ = "bundle_products"
+    __table_args__ = (UniqueConstraint("bundle_id", "product_id", name="uq_bundle_product"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    bundle_id = Column(Integer, ForeignKey("bundles.id"), nullable=False, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False, index=True)
+    quantity = Column(Integer, default=1, nullable=False, server_default="1")
+    display_order = Column(Integer, default=0, nullable=False, server_default="0")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    bundle = relationship("Bundle", back_populates="items")
     product = relationship("Product")

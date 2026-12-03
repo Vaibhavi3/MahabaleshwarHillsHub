@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app import models, schemas
 from app.utils.auth import get_current_user, get_current_admin_user
 from app.routes.coupons import compute_discount
 from app.utils.multibuy import compute_multibuy_discount
+from app.utils.bundles import compute_bundle_discount, BundleSpec, BundleItemSpec
 from app.utils.invoice import generate_invoice_pdf
 from app.utils.refunds import issue_refund
 from app.utils.loyalty import (
@@ -78,12 +79,45 @@ def create_order(
 
         subtotal_amount = total_amount
 
+        # Automatic "Gift Set" bundle discount - if the cart holds a full
+        # set of an active bundle's items, charge that bundle's real
+        # admin-set price for those units instead of their regular prices.
+        # Computed first so the units a bundle spends are excluded from
+        # the multibuy discount below - a unit is never discounted twice.
+        active_bundles = (
+            db.query(models.Bundle)
+            .options(joinedload(models.Bundle.items))
+            .filter(models.Bundle.is_active.is_(True))
+            .all()
+        )
+        bundle_specs = [
+            BundleSpec(
+                id=b.id,
+                title=b.title,
+                bundle_price=b.bundle_price,
+                items=tuple(BundleItemSpec(product_id=bi.product_id, quantity=bi.quantity) for bi in b.items),
+            )
+            for b in active_bundles
+        ]
+        bundle_result = compute_bundle_discount(
+            ((item.product_id, products_by_id[item.product_id].price, item.quantity) for item in cart_items),
+            bundle_specs,
+        )
+        bundle_discount_amount = bundle_result.discount_amount
+        total_amount = round(total_amount - bundle_discount_amount, 2)
+
         # Automatic "Mix & Match Socks" multi-buy discount - no code needed,
         # applies as soon as the cart holds enough eligible items. Computed
         # here from the authoritative server-side cart, never trusted from
-        # the client, then layered under the coupon discount below.
+        # the client, then layered under the coupon discount below. Units
+        # already spent by a Gift Set bundle above are excluded, so the
+        # same socks are never discounted by both offers at once.
         multibuy = compute_multibuy_discount(
-            (products_by_id[item.product_id].category, products_by_id[item.product_id].price, item.quantity)
+            (
+                products_by_id[item.product_id].category,
+                products_by_id[item.product_id].price,
+                max(0, item.quantity - bundle_result.consumed.get(item.product_id, 0)),
+            )
             for item in cart_items
         )
         multibuy_discount_amount = multibuy.discount_amount
@@ -141,6 +175,7 @@ def create_order(
             coupon_code=coupon_code,
             discount_amount=discount_amount,
             multibuy_discount_amount=multibuy_discount_amount,
+            bundle_discount_amount=bundle_discount_amount,
             points_redeemed=redeem_points,
             points_discount_amount=points_discount_amount,
             gift_card_code=gift_card.code if gift_card else None,

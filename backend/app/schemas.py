@@ -228,6 +228,7 @@ class OrderResponse(BaseModel):
     coupon_code: Optional[str] = None
     discount_amount: float = 0
     multibuy_discount_amount: float = 0
+    bundle_discount_amount: float = 0
     status: str
     payment_status: str
     payment_method: str
@@ -826,3 +827,60 @@ class CollectionResponse(BaseModel):
 
 class CollectionDetailResponse(CollectionResponse):
     products: List[ProductResponse] = []
+
+
+class BundleCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=100)
+    slug: Optional[str] = Field(None, max_length=120)
+    description: Optional[str] = Field(None, max_length=1000)
+    banner_image_url: Optional[str] = Field(None, max_length=500)
+    bundle_price: float = Field(..., gt=0)
+    is_active: bool = True
+    display_order: int = 0
+
+
+class BundleUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=100)
+    slug: Optional[str] = Field(None, max_length=120)
+    description: Optional[str] = Field(None, max_length=1000)
+    banner_image_url: Optional[str] = Field(None, max_length=500)
+    bundle_price: Optional[float] = Field(None, gt=0)
+    is_active: Optional[bool] = None
+    display_order: Optional[int] = None
+
+
+class BundleProductAdd(BaseModel):
+    product_id: int
+    quantity: int = Field(1, ge=1, le=20)
+    display_order: int = 0
+
+
+class BundleItemResponse(BaseModel):
+    product: ProductResponse
+    quantity: int
+
+    class Config:
+        from_attributes = True
+
+
+class BundleResponse(BaseModel):
+    id: int
+    title: str
+    slug: str
+    description: Optional[str] = None
+    banner_image_url: Optional[str] = None
+    bundle_price: float
+    is_active: bool
+    display_order: int
+    cover_image: Optional[str] = None
+    regular_total: float = 0
+    savings_amount: float = 0
+    item_count: int = 0
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class BundleDetailResponse(BundleResponse):
+    items: List[BundleItemResponse] = []

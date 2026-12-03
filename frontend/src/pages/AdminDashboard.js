@@ -52,6 +52,17 @@ const EMPTY_COLLECTION_FORM = {
   is_active: true,
 };
 
+const EMPTY_BUNDLE_FORM = {
+  id: null,
+  title: '',
+  slug: '',
+  description: '',
+  banner_image_url: '',
+  bundle_price: '',
+  display_order: '0',
+  is_active: true,
+};
+
 const AdminDashboard = () => {
   const { user } = useSelector((state) => state.auth);
   const [tab, setTab] = useState('products');
@@ -72,6 +83,11 @@ const AdminDashboard = () => {
   const [expandedCollection, setExpandedCollection] = useState(null);
   const [productSearchTerm, setProductSearchTerm] = useState('');
   const [productSearchResults, setProductSearchResults] = useState([]);
+  const [bundles, setBundles] = useState([]);
+  const [bundleForm, setBundleForm] = useState(EMPTY_BUNDLE_FORM);
+  const [expandedBundleId, setExpandedBundleId] = useState(null);
+  const [expandedBundle, setExpandedBundle] = useState(null);
+  const [bundleAddQty, setBundleAddQty] = useState('1');
 
   const loadProducts = useCallback(async () => {
     try {
@@ -150,6 +166,32 @@ const AdminDashboard = () => {
     loadExpandedCollection(expandedCollectionId);
   }, [expandedCollectionId, loadExpandedCollection]);
 
+  const loadBundles = useCallback(async () => {
+    try {
+      const response = await api.getAdminBundles();
+      setBundles(response.data);
+    } catch (error) {
+      toast.error('Failed to load gift sets');
+    }
+  }, []);
+
+  const loadExpandedBundle = useCallback(async (id) => {
+    try {
+      const response = await api.getAdminBundle(id);
+      setExpandedBundle(response.data);
+    } catch (error) {
+      toast.error('Failed to load gift set items');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (expandedBundleId == null) {
+      setExpandedBundle(null);
+      return;
+    }
+    loadExpandedBundle(expandedBundleId);
+  }, [expandedBundleId, loadExpandedBundle]);
+
   useEffect(() => {
     if (!user?.is_admin) return;
     setLoading(true);
@@ -164,9 +206,11 @@ const AdminDashboard = () => {
         ? loadTickets()
         : tab === 'collections'
         ? loadCollections()
+        : tab === 'bundles'
+        ? loadBundles()
         : loadCoupons();
     load.finally(() => setLoading(false));
-  }, [tab, loadProducts, loadOrders, loadCoupons, loadReturnRequests, loadTickets, loadCollections, user]);
+  }, [tab, loadProducts, loadOrders, loadCoupons, loadReturnRequests, loadTickets, loadCollections, loadBundles, user]);
 
   if (!user?.is_admin) {
     return <div className="container mx-auto px-4 py-16 text-center text-gray-600">Admin access only</div>;
@@ -427,6 +471,89 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleBundleFormChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setBundleForm({ ...bundleForm, [name]: type === 'checkbox' ? checked : value });
+  };
+
+  const handleSubmitBundle = async (e) => {
+    e.preventDefault();
+    const payload = {
+      title: bundleForm.title,
+      slug: bundleForm.slug || undefined,
+      description: bundleForm.description || undefined,
+      banner_image_url: bundleForm.banner_image_url || undefined,
+      bundle_price: parseFloat(bundleForm.bundle_price),
+      display_order: parseInt(bundleForm.display_order, 10) || 0,
+      is_active: bundleForm.is_active,
+    };
+    if (!payload.bundle_price || payload.bundle_price <= 0) {
+      toast.error('Enter a valid set price');
+      return;
+    }
+    try {
+      if (bundleForm.id) {
+        await api.updateBundle(bundleForm.id, payload);
+        toast.success('Gift set updated');
+      } else {
+        await api.createBundle(payload);
+        toast.success('Gift set created');
+      }
+      setBundleForm(EMPTY_BUNDLE_FORM);
+      loadBundles();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Save failed');
+    }
+  };
+
+  const handleEditBundle = (bundle) => {
+    setBundleForm({
+      id: bundle.id,
+      title: bundle.title,
+      slug: bundle.slug,
+      description: bundle.description || '',
+      banner_image_url: bundle.banner_image_url || '',
+      bundle_price: String(bundle.bundle_price),
+      display_order: String(bundle.display_order),
+      is_active: bundle.is_active,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteBundle = async (id) => {
+    if (!window.confirm('Delete this gift set?')) return;
+    try {
+      await api.deleteBundle(id);
+      toast.success('Gift set deleted');
+      if (expandedBundleId === id) setExpandedBundleId(null);
+      loadBundles();
+    } catch (error) {
+      toast.error('Delete failed');
+    }
+  };
+
+  const handleAddProductToBundle = async (bundleId, productId) => {
+    try {
+      await api.addProductToBundle(bundleId, productId, Math.max(1, parseInt(bundleAddQty, 10) || 1));
+      toast.success('Added to gift set');
+      setBundleAddQty('1');
+      loadBundles();
+      loadExpandedBundle(bundleId);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Could not add product');
+    }
+  };
+
+  const handleRemoveProductFromBundle = async (bundleId, productId) => {
+    try {
+      await api.removeProductFromBundle(bundleId, productId);
+      loadBundles();
+      loadExpandedBundle(bundleId);
+    } catch (error) {
+      toast.error('Could not remove product');
+    }
+  };
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex flex-wrap justify-between items-center gap-3 mb-8"><h1 className="text-3xl font-bold">Admin Dashboard</h1><Link to="/crm" className="btn-primary">Open CRM</Link></div>
@@ -455,6 +582,12 @@ const AdminDashboard = () => {
           onClick={() => setTab('collections')}
         >
           Collections
+        </button>
+        <button
+          className={`pb-2 font-semibold ${tab === 'bundles' ? 'text-purple-600 border-b-2 border-purple-600' : 'text-gray-500'}`}
+          onClick={() => setTab('bundles')}
+        >
+          Gift Sets
         </button>
         <button
           className={`pb-2 font-semibold ${tab === 'returns' ? 'text-purple-600 border-b-2 border-purple-600' : 'text-gray-500'}`}
@@ -1046,6 +1179,192 @@ const AdminDashboard = () => {
                               )}
                               <span className="text-sm">{p.name}</span>
                               <span className="text-xs text-purple-600">+ Add</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'bundles' && (
+        <>
+          <form
+            onSubmit={handleSubmitBundle}
+            className="bg-white rounded-lg shadow p-6 mb-8 grid grid-cols-1 md:grid-cols-3 gap-4"
+          >
+            <input
+              name="title"
+              value={bundleForm.title}
+              onChange={handleBundleFormChange}
+              placeholder="Title (e.g. 3-Pair Sock Gift Box)"
+              required
+              className="border rounded-lg px-4 py-2"
+            />
+            <input
+              name="slug"
+              value={bundleForm.slug}
+              onChange={handleBundleFormChange}
+              placeholder="URL slug (optional - auto from title)"
+              className="border rounded-lg px-4 py-2"
+            />
+            <input
+              name="bundle_price"
+              type="number"
+              step="0.01"
+              min="0"
+              value={bundleForm.bundle_price}
+              onChange={handleBundleFormChange}
+              placeholder="Set price in ₹ (what the whole set costs)"
+              required
+              className="border rounded-lg px-4 py-2"
+            />
+            <input
+              name="display_order"
+              type="number"
+              value={bundleForm.display_order}
+              onChange={handleBundleFormChange}
+              placeholder="Display order (0 = first)"
+              className="border rounded-lg px-4 py-2"
+            />
+            <input
+              name="banner_image_url"
+              value={bundleForm.banner_image_url}
+              onChange={handleBundleFormChange}
+              placeholder="Banner image URL (optional - falls back to first item's photo)"
+              className="border rounded-lg px-4 py-2"
+            />
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="is_active"
+                checked={bundleForm.is_active}
+                onChange={handleBundleFormChange}
+                className="accent-brand w-4 h-4"
+              />
+              Visible on site
+            </label>
+            <textarea
+              name="description"
+              value={bundleForm.description}
+              onChange={handleBundleFormChange}
+              placeholder="Short description shown on the gift set page"
+              className="border rounded-lg px-4 py-2 md:col-span-3"
+            />
+            <div className="md:col-span-3 flex gap-3">
+              <button type="submit" className="btn-primary">
+                {bundleForm.id ? 'Update Gift Set' : 'Add Gift Set'}
+              </button>
+              {bundleForm.id && (
+                <button type="button" onClick={() => setBundleForm(EMPTY_BUNDLE_FORM)} className="btn-secondary">
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+          </form>
+
+          {loading ? (
+            <div className="text-center text-gray-600">Loading...</div>
+          ) : (
+            <div className="space-y-4">
+              {bundles.length === 0 && (
+                <div className="bg-white rounded-lg shadow p-6 text-center text-gray-600">
+                  No gift sets yet - add one above, e.g. a "3-Pair Sock Gift Box".
+                </div>
+              )}
+              {bundles.map((b) => (
+                <div key={b.id} className="bg-white rounded-lg shadow p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-bold">
+                        {b.title}{' '}
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${b.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
+                          {b.is_active ? 'Active' : 'Hidden'}
+                        </span>
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        /gift-sets/{b.slug} &middot; {b.item_count} item{b.item_count === 1 ? '' : 's'} &middot; Set price ₹
+                        {b.bundle_price.toFixed(2)}
+                        {b.savings_amount > 0 && (
+                          <span className="text-emerald-700 font-semibold"> (saves ₹{b.savings_amount.toFixed(2)} vs. ₹{b.regular_total.toFixed(2)})</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex gap-3 text-sm">
+                      <button
+                        onClick={() => setExpandedBundleId(expandedBundleId === b.id ? null : b.id)}
+                        className="text-purple-600 hover:underline"
+                      >
+                        {expandedBundleId === b.id ? 'Close' : 'Manage Items'}
+                      </button>
+                      <button onClick={() => handleEditBundle(b)} className="text-purple-600 hover:underline">
+                        Edit
+                      </button>
+                      <button onClick={() => handleDeleteBundle(b.id)} className="text-red-600 hover:underline">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  {expandedBundleId === b.id && (
+                    <div className="mt-4 border-t pt-4">
+                      <div className="flex flex-wrap gap-3 mb-4">
+                        {(expandedBundle?.items || []).map((item) => (
+                          <div key={item.product.id} className="flex items-center gap-2 border rounded-lg px-3 py-2">
+                            {item.product.image_url && (
+                              <img src={getImageUrl(item.product.image_url)} alt={item.product.name} className="w-8 h-8 object-cover rounded" />
+                            )}
+                            <span className="text-sm">{item.product.name} &times; {item.quantity}</span>
+                            <button
+                              onClick={() => handleRemoveProductFromBundle(b.id, item.product.id)}
+                              className="text-red-600 text-xs hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                        {expandedBundle && expandedBundle.items.length === 0 && (
+                          <p className="text-sm text-gray-500">No items added yet - search below to add some.</p>
+                        )}
+                      </div>
+
+                      <form onSubmit={handleSearchProducts} className="flex gap-2 mb-3">
+                        <input
+                          value={productSearchTerm}
+                          onChange={(e) => setProductSearchTerm(e.target.value)}
+                          placeholder="Search products by name to add"
+                          className="border rounded-lg px-3 py-2 text-sm flex-1"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          value={bundleAddQty}
+                          onChange={(e) => setBundleAddQty(e.target.value)}
+                          className="border rounded-lg px-3 py-2 text-sm w-20"
+                          title="Quantity to add"
+                        />
+                        <button type="submit" className="btn-secondary text-sm">
+                          Search
+                        </button>
+                      </form>
+                      {productSearchResults.length > 0 && (
+                        <div className="flex flex-wrap gap-3">
+                          {productSearchResults.map((p) => (
+                            <button
+                              key={p.id}
+                              onClick={() => handleAddProductToBundle(b.id, p.id)}
+                              className="flex items-center gap-2 border rounded-lg px-3 py-2 hover:border-purple-500"
+                            >
+                              {p.image_url && (
+                                <img src={getImageUrl(p.image_url)} alt={p.name} className="w-8 h-8 object-cover rounded" />
+                              )}
+                              <span className="text-sm">{p.name}</span>
+                              <span className="text-xs text-purple-600">+ Add &times;{bundleAddQty || 1}</span>
                             </button>
                           ))}
                         </div>

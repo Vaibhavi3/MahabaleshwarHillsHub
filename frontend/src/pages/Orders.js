@@ -345,6 +345,11 @@ const Orders = () => {
                 <FiAward /> You earned {order.points_earned} Hills Rewards points on this order
               </p>
             )}
+            {order.bundle_discount_amount > 0 && (
+              <p className="text-xs text-muted mt-1">
+                Gift Set savings saved ₹{order.bundle_discount_amount.toFixed(0)} on this order
+              </p>
+            )}
             {order.multibuy_discount_amount > 0 && (
               <p className="text-xs text-muted mt-1">
                 Mix &amp; Match Socks discount saved ₹{order.multibuy_discount_amount.toFixed(0)} on this order
