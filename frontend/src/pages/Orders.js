@@ -56,8 +56,8 @@ const Orders = () => {
   const [loading, setLoading] = useState(true);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
-  const [reviewTarget, setReviewTarget] = useState(null);
   const [reorderingId, setReorderingId] = useState(null);
+  const [reviewTarget, setReviewTarget] = useState(null);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { user } = useSelector((state) => state.auth);
