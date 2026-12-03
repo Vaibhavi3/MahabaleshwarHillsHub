@@ -1,12 +1,16 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
-from app.utils.auth import get_current_admin_user
+from app.utils.auth import get_current_admin_user, get_current_user_optional
 from app.utils.email import send_email
 from app.utils.notifications import notify
+from app.utils.style_finder import classify_vibe, VIBE_LABELS
 from sqlalchemy import or_, func, cast, String
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 router = APIRouter()
 
@@ -133,6 +137,91 @@ def search_products(
     ).all()
 
 
+def _dedupe_by_family(products):
+    """One per product family (parent SKU), keeping the first (best-ranked)
+    variant - same rule Products.js already applies client-side when
+    grouping colour variants into one card."""
+    seen = set()
+    result = []
+    for p in products:
+        key = p.parent_sku or f"id-{p.id}"
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(p)
+    return result
+
+
+@router.get("/products/style-finder", response_model=schemas.StyleFinderResponse)
+def style_finder(
+    db: Session = Depends(get_db),
+    category: str = Query(None),
+    subcategory: str = Query(None),
+    vibe: str = Query(None, description="playful | elegant | cozy"),
+    min_price: float = Query(None, ge=0),
+    max_price: float = Query(None, ge=0),
+    limit: int = Query(12, ge=1, le=50),
+):
+    """Backs the Style Finder quiz (see frontend StyleFinderModal), inspired
+    by Myntra's "My Stylist"/Maya and Nykaa's "Muse" - both narrow a broad
+    browse down to a handful of picks through a short Q&A. This has no
+    generative AI behind it: `vibe` is matched with the plain keyword
+    tagger in app/utils/style_finder.py over each product's own name and
+    image filename, never a fabricated recommendation.
+
+    Falls back to dropping the vibe filter (never the category/budget
+    answers, which are hard facts the shopper gave) when nothing matches,
+    so the quiz never dead-ends into an empty page - `exact` tells the
+    frontend which case happened so it can say so honestly.
+    """
+    query = db.query(models.Product).filter(models.Product.stock > 0)
+    if category:
+        query = query.filter(models.Product.category == category)
+    if subcategory:
+        query = query.filter(models.Product.subcategory == subcategory)
+    if min_price is not None:
+        query = query.filter(models.Product.price >= min_price)
+    if max_price is not None:
+        query = query.filter(models.Product.price <= max_price)
+
+    candidates = query.order_by(models.Product.rating.desc(), models.Product.id.desc()).all()
+
+    exact = True
+    matches = candidates
+    if vibe:
+        matches = [p for p in candidates if classify_vibe(p.name, p.image_url, p.description) == vibe]
+        if not matches:
+            exact = False
+            matches = candidates
+
+    return {"exact": exact, "products": _dedupe_by_family(matches)[:limit]}
+
+
+@router.get("/products/my-style", response_model=schemas.MyStyleResponse)
+def my_style(
+    limit: int = Query(8, ge=1, le=20),
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    """Homepage "More In Your Style" rail - only for a signed-in shopper
+    who finished the Style Finder quiz and picked a real vibe (never
+    "surprise me"). Returns no products at all otherwise, so the rail
+    simply doesn't render rather than showing a guess."""
+    if not current_user or not current_user.preferred_vibe:
+        return {"vibe": None, "vibe_label": None, "products": []}
+
+    vibe = current_user.preferred_vibe
+    in_stock = db.query(models.Product).filter(models.Product.stock > 0).order_by(
+        models.Product.rating.desc(), models.Product.id.desc()
+    ).all()
+    matches = [p for p in in_stock if classify_vibe(p.name, p.image_url, p.description) == vibe]
+    return {
+        "vibe": vibe,
+        "vibe_label": VIBE_LABELS.get(vibe),
+        "products": _dedupe_by_family(matches)[:limit],
+    }
+
+
 @router.get("/products/{product_id}", response_model=schemas.ProductResponse)
 def get_product(product_id: int, db: Session = Depends(get_db)):
     """Get single product by ID"""
@@ -160,6 +249,54 @@ def get_product_variants(product_id: int, db: Session = Depends(get_db)):
         .order_by(models.Product.id)
         .all()
     )
+
+
+@router.get("/products/{product_id}/my-usual-size", response_model=schemas.UsualSizeResponse)
+def get_my_usual_size(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    """Tells a logged-in shopper which size/colour variant of this product
+    line they've genuinely ordered before, inspired by Myntra/ASOS/Zalando's
+    purchase-history size recommendations ("you usually pick..."). Only ever
+    surfaces a variant from the shopper's own real order history (cancelled
+    orders don't count) - there is nothing here to fabricate or default."""
+    empty = {"has_preference": False, "variant": None, "ordered_count": 0, "last_ordered_at": None}
+
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if not current_user or not product.parent_sku:
+        return empty
+
+    row = (
+        db.query(
+            models.Product,
+            func.count(models.OrderItem.id).label("cnt"),
+            func.max(models.Order.created_at).label("last_at"),
+        )
+        .join(models.OrderItem, models.OrderItem.product_id == models.Product.id)
+        .join(models.Order, models.Order.id == models.OrderItem.order_id)
+        .filter(
+            models.Order.user_id == current_user.id,
+            models.Order.status != "cancelled",
+            models.Product.parent_sku == product.parent_sku,
+        )
+        .group_by(models.Product.id)
+        .order_by(func.max(models.Order.created_at).desc())
+        .first()
+    )
+    if not row:
+        return empty
+
+    variant_product, cnt, last_at = row
+    return {
+        "has_preference": True,
+        "variant": variant_product,
+        "ordered_count": cnt,
+        "last_ordered_at": last_at,
+    }
 
 
 @router.get("/products/{product_id}/similar", response_model=list[schemas.ProductResponse])

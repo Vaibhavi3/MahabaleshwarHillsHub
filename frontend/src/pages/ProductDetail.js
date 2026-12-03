@@ -21,6 +21,14 @@ import toast from 'react-hot-toast';
 
 const BRAND = 'Ancles Home Socks';
 
+const describeSize = (p) => {
+  const sizeInfo = parseProductSize(p);
+  if (sizeInfo.kind === 'footwear' && sizeInfo.tokens.length > 0) return `${sizeInfo.tokens.join(', ')} (EU)`;
+  if (sizeInfo.kind === 'kids' && sizeInfo.tokens.length > 0) return `${sizeInfo.tokens.join(', ')} yrs`;
+  if (sizeInfo.kind === 'sock' && sizeInfo.tokens.length > 0) return `One Size (~${sizeInfo.tokens.join('cm, ~')}cm)`;
+  return p.size || 'One Size';
+};
+
 const ProductDetail = () => {
   const { id } = useParams();
   const [product, setProduct] = useState(null);
@@ -39,6 +47,7 @@ const ProductDetail = () => {
   const [notifyBusy, setNotifyBusy] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [purchasedRecently, setPurchasedRecently] = useState(0);
+  const [usualSize, setUsualSize] = useState(null);
   const [activeImage, setActiveImage] = useState(0);
   const buyBoxObserverRef = useRef(null);
   const dispatch = useDispatch();
@@ -86,6 +95,17 @@ const ProductDetail = () => {
           setPurchasedRecently(popularityResponse.data.purchased_recently);
         } catch {
           setPurchasedRecently(0);
+        }
+
+        if (token) {
+          try {
+            const usualSizeResponse = await api.getMyUsualSize(id);
+            setUsualSize(usualSizeResponse.data.has_preference ? usualSizeResponse.data : null);
+          } catch {
+            setUsualSize(null);
+          }
+        } else {
+          setUsualSize(null);
         }
 
         if (productResponse.data.stock <= 0) {
@@ -147,6 +167,25 @@ const ProductDetail = () => {
       );
       dispatch(openCartDrawer());
     }
+  };
+
+  const handleBuyNow = () => {
+    if (!product || product.stock <= 0) return;
+    if (!requireAuth(token, navigate, location, 'Please login or register to buy this item')) return;
+    navigate('/checkout', {
+      state: {
+        buyNow: {
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          mrp: product.mrp,
+          image_url: product.image_url,
+          stock: product.stock,
+          category: product.category,
+          quantity: parseInt(quantity) || 1,
+        },
+      },
+    });
   };
 
   const handleWishlist = async () => {
@@ -230,14 +269,7 @@ const ProductDetail = () => {
   const outOfStock = product.stock <= 0;
   const lowStock = !outOfStock && product.stock <= 5;
   const sizeInfo = parseProductSize(product);
-  const sizeDisplay =
-    sizeInfo.kind === 'footwear' && sizeInfo.tokens.length > 0
-      ? `${sizeInfo.tokens.join(', ')} (EU)`
-      : sizeInfo.kind === 'kids' && sizeInfo.tokens.length > 0
-      ? `${sizeInfo.tokens.join(', ')} yrs`
-      : sizeInfo.kind === 'sock' && sizeInfo.tokens.length > 0
-      ? `One Size (~${sizeInfo.tokens.join('cm, ~')}cm)`
-      : product.size || 'One Size';
+  const sizeDisplay = describeSize(product);
   const myFit = fitVerdict(sizeInfo, user?.foot_length_cm);
 
   return (
@@ -363,6 +395,39 @@ const ProductDetail = () => {
             </div>
           )}
 
+          {usualSize && usualSize.variant && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 text-sm bg-brand-light/15 border border-brand-light rounded-lg px-3 py-2">
+              <FiCheck className="text-brand shrink-0" />
+              {usualSize.variant.id === product.id ? (
+                <span className="text-ink">
+                  You've ordered this exact variant before -{' '}
+                  <span className="font-bold">
+                    {describeSize(usualSize.variant)}
+                    {usualSize.variant.color ? `, ${usualSize.variant.color}` : ''}
+                  </span>
+                  .
+                </span>
+              ) : (
+                <>
+                  <span className="text-ink">
+                    You usually order this in{' '}
+                    <span className="font-bold">
+                      {describeSize(usualSize.variant)}
+                      {usualSize.variant.color ? `, ${usualSize.variant.color}` : ''}
+                    </span>
+                    , based on your past orders.
+                  </span>
+                  <Link
+                    to={`/products/${usualSize.variant.id}`}
+                    className="ml-auto text-brand font-bold uppercase text-xs hover:underline shrink-0"
+                  >
+                    {usualSize.variant.stock > 0 ? 'Switch to it' : 'View (out of stock)'}
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
+
           <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-ink">
             <span className="font-bold uppercase">Size: <span className="font-normal">{sizeDisplay}</span></span>
             <button
@@ -401,35 +466,54 @@ const ProductDetail = () => {
             </p>
           )}
 
-          <div ref={buyBoxRef} className={`flex flex-col sm:flex-row gap-3 ${outOfStock ? 'mb-2' : 'mb-8'}`}>
+          <div ref={buyBoxRef} className={outOfStock ? 'mb-2' : 'mb-8'}>
             {outOfStock ? (
-              <button
-                onClick={handleNotifyMe}
-                disabled={notifyBusy}
-                className={`flex-1 py-3.5 text-base flex items-center justify-center gap-2 rounded font-bold uppercase tracking-wide disabled:opacity-60 ${
-                  notifySubscribed
-                    ? 'bg-emerald-50 text-emerald-700 border-2 border-emerald-600'
-                    : 'btn-primary'
-                }`}
-              >
-                {notifySubscribed ? <FiCheck /> : <FiBell />}
-                {notifySubscribed ? "We'll Notify You" : 'Notify Me When Available'}
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={handleNotifyMe}
+                  disabled={notifyBusy}
+                  className={`flex-1 py-3.5 text-base flex items-center justify-center gap-2 rounded font-bold uppercase tracking-wide disabled:opacity-60 ${
+                    notifySubscribed
+                      ? 'bg-emerald-50 text-emerald-700 border-2 border-emerald-600'
+                      : 'btn-primary'
+                  }`}
+                >
+                  {notifySubscribed ? <FiCheck /> : <FiBell />}
+                  {notifySubscribed ? "We'll Notify You" : 'Notify Me When Available'}
+                </button>
+                <button
+                  onClick={handleWishlist}
+                  className="btn-secondary flex-1 py-3.5 text-base flex items-center justify-center gap-2"
+                >
+                  <FiHeart className={wishlisted ? 'text-brand fill-current' : ''} />
+                  {wishlisted ? 'Wishlisted' : 'Wishlist'}
+                </button>
+              </div>
             ) : (
-              <button
-                onClick={handleAddToCart}
-                className="btn-primary flex-1 py-3.5 text-base"
-              >
-                Add to Bag
-              </button>
+              <>
+                <div className="flex flex-col sm:flex-row gap-3 mb-3">
+                  <button
+                    onClick={handleAddToCart}
+                    className="btn-secondary flex-1 py-3.5 text-base"
+                  >
+                    Add to Bag
+                  </button>
+                  <button
+                    onClick={handleBuyNow}
+                    className="flex-1 py-3.5 text-base rounded font-bold uppercase tracking-wide bg-ink text-white hover:bg-black transition-colors"
+                  >
+                    Buy Now
+                  </button>
+                </div>
+                <button
+                  onClick={handleWishlist}
+                  className="btn-secondary w-full py-3 text-sm flex items-center justify-center gap-2"
+                >
+                  <FiHeart className={wishlisted ? 'text-brand fill-current' : ''} />
+                  {wishlisted ? 'Wishlisted' : 'Add to Wishlist'}
+                </button>
+              </>
             )}
-            <button
-              onClick={handleWishlist}
-              className="btn-secondary flex-1 py-3.5 text-base flex items-center justify-center gap-2"
-            >
-              <FiHeart className={wishlisted ? 'text-brand fill-current' : ''} />
-              {wishlisted ? 'Wishlisted' : 'Wishlist'}
-            </button>
           </div>
           {outOfStock && (
             <p className="text-xs text-muted mb-8">
@@ -547,9 +631,17 @@ const ProductDetail = () => {
               {notifySubscribed ? 'Notified' : 'Notify Me'}
             </button>
           ) : (
-            <button onClick={handleAddToCart} className="btn-primary px-8 py-3">
-              Add to Bag
-            </button>
+            <div className="flex gap-2 shrink-0">
+              <button onClick={handleAddToCart} className="btn-secondary px-4 py-3 text-sm whitespace-nowrap">
+                Add to Bag
+              </button>
+              <button
+                onClick={handleBuyNow}
+                className="px-4 py-3 text-sm whitespace-nowrap rounded font-bold uppercase tracking-wide bg-ink text-white hover:bg-black transition-colors"
+              >
+                Buy Now
+              </button>
+            </div>
           )}
         </div>
       )}

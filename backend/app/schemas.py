@@ -27,6 +27,7 @@ class UserUpdate(BaseModel):
     postal_code: Optional[str] = None
     country: Optional[str] = None
     foot_length_cm: Optional[float] = Field(None, ge=5, le=40)
+    preferred_vibe: Optional[Literal["playful", "elegant", "cozy"]] = None
 
 
 class PasswordChangeRequest(BaseModel):
@@ -39,6 +40,7 @@ class UserResponse(UserBase):
     is_admin: bool
     loyalty_points: int = 0
     foot_length_cm: Optional[float] = None
+    preferred_vibe: Optional[str] = None
     created_at: datetime
 
     class Config:
@@ -107,6 +109,16 @@ class ProductResponse(ProductBase):
     class Config:
         from_attributes = True
 
+
+class UsualSizeResponse(BaseModel):
+    """Whether this logged-in shopper has previously ordered some size/colour
+    variant of this product line, and if so, which one - used to power a
+    "you usually order..." nudge instead of guessing a size."""
+    has_preference: bool
+    variant: Optional[ProductResponse] = None
+    ordered_count: int = 0
+    last_ordered_at: Optional[datetime] = None
+
 class AddressBase(BaseModel):
     label: str = Field("Home", max_length=20)
     full_name: str = Field(..., min_length=1, max_length=100)
@@ -147,6 +159,9 @@ class CartItemCreate(BaseModel):
 
 class CartItemUpdate(BaseModel):
     quantity: int = Field(..., ge=1)
+
+class CartItemSwap(BaseModel):
+    new_product_id: int
 
 class CartItemResponse(BaseModel):
     id: int
@@ -203,6 +218,10 @@ class OrderCreate(BaseModel):
     gift_card_code: Optional[str] = None
     is_gift: bool = False
     gift_message: Optional[str] = Field(None, max_length=300)
+    # "Buy Now" checkout: an explicit item list that bypasses the account
+    # cart entirely, so a direct-from-PDP purchase never reads from or
+    # clears whatever the shopper already has saved in their bag.
+    buy_now_items: Optional[List[CartItemCreate]] = None
 
 class OrderUpdate(BaseModel):
     status: Optional[str] = None
@@ -457,6 +476,16 @@ class WishlistSyncRequest(BaseModel):
     product_ids: List[int] = Field(default_factory=list, max_length=200)
 
 
+class WishlistShareStatusResponse(BaseModel):
+    enabled: bool
+    token: Optional[str] = None
+
+
+class SharedWishlistResponse(BaseModel):
+    owner_first_name: Optional[str] = None
+    items: List[WishlistItemResponse]
+
+
 class SavedForLaterItemResponse(BaseModel):
     id: int
     quantity: int
@@ -693,6 +722,20 @@ class RecommendationsForYouResponse(BaseModel):
     personalized: bool
     products: List[ProductResponse] = []
 
+
+class StyleFinderResponse(BaseModel):
+    # False when no product matched every answer (including vibe) and the
+    # list below was broadened by dropping the vibe filter - so the UI can
+    # say so honestly instead of implying every result is a perfect match.
+    exact: bool
+    products: List[ProductResponse] = []
+
+
+class MyStyleResponse(BaseModel):
+    vibe: Optional[str] = None
+    vibe_label: Optional[str] = None
+    products: List[ProductResponse] = []
+
 class ReferralItemResponse(BaseModel):
     id: int
     referred_name: str
@@ -773,6 +816,21 @@ class SupportTicketResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SupportTicketMessageCreate(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class SupportTicketMessageResponse(BaseModel):
+    id: int
+    ticket_id: int
+    sender_type: str
+    message: str
+    created_at: datetime
 
     class Config:
         from_attributes = True

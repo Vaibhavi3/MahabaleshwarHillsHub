@@ -6,8 +6,10 @@ import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import RecentlyViewed from '../components/RecentlyViewed';
 import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
+import StyleFinderModal from '../components/StyleFinderModal';
+import MyStyleRail from '../components/MyStyleRail';
 import toast from 'react-hot-toast';
-import { FiTruck, FiRefreshCw, FiShield, FiHeart } from 'react-icons/fi';
+import { FiTruck, FiRefreshCw, FiShield, FiHeart, FiCompass } from 'react-icons/fi';
 import heroHills from '../assets/hero-hills.jpg';
 
 const CATEGORIES = [
@@ -44,6 +46,7 @@ const Home = () => {
   const [categoryThumbs, setCategoryThumbs] = useState({});
   const [loading, setLoading] = useState(true);
   const [catalogSize, setCatalogSize] = useState(null);
+  const [styleFinderOpen, setStyleFinderOpen] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -151,6 +154,22 @@ const Home = () => {
         </div>
       </section>
 
+      <section className="container mx-auto px-4 pb-4">
+        <button
+          onClick={() => setStyleFinderOpen(true)}
+          className="w-full flex items-center justify-between gap-4 bg-ink text-white rounded-lg px-6 py-5 text-left hover:bg-ink/90 transition-colors"
+        >
+          <span className="flex items-center gap-3">
+            <FiCompass className="text-brand-light shrink-0" size={24} />
+            <span>
+              <span className="block font-extrabold">Not sure what to pick?</span>
+              <span className="block text-sm text-gray-300">Answer a few quick questions to find your style</span>
+            </span>
+          </span>
+          <span className="text-brand-light font-bold text-sm uppercase whitespace-nowrap">Find My Style &rarr;</span>
+        </button>
+      </section>
+
       <CollectionsRail />
 
       <RecentlyViewed />
@@ -223,9 +242,13 @@ const Home = () => {
         )}
       </section>
 
+      <MyStyleRail />
+
       <div className="border-t border-gray-100">
         <RecommendedForYou />
       </div>
+
+      {styleFinderOpen && <StyleFinderModal onClose={() => setStyleFinderOpen(false)} />}
     </div>
   );
 };

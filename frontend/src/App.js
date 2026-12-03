@@ -9,12 +9,14 @@ import { setCartItems, clearCart, mapCartResponse } from './features/cartSlice';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
+import SupportChatWidget from './components/SupportChatWidget';
 import Home from './pages/Home';
 import Products from './pages/Products';
 import ProductDetail from './pages/ProductDetail';
 import CollectionDetail from './pages/CollectionDetail';
 import Cart from './pages/Cart';
 import Wishlist from './pages/Wishlist';
+import SharedWishlist from './pages/SharedWishlist';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import Account from './pages/Account';
@@ -90,6 +92,7 @@ function App() {
           <Route path="/collections/:slug" element={<CollectionDetail />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/wishlist" element={<Wishlist />} />
+          <Route path="/wishlist/shared/:token" element={<SharedWishlist />} />
           <Route path="/gift-cards" element={<GiftCards />} />
           <Route path="/help" element={<Help />} />
           <Route path="/track-order" element={<TrackOrder />} />
@@ -155,6 +158,7 @@ function App() {
       </main>
       <Footer />
       <CartDrawer />
+      <SupportChatWidget />
     </div>
   );
 }

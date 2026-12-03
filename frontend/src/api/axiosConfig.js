@@ -73,11 +73,20 @@ export const api = {
   getCategories: () => {
     return client.get('/categories');
   },
+  styleFinder: (params) => {
+    return client.get('/products/style-finder', { params });
+  },
+  getMyStyle: (limit = 8) => {
+    return client.get('/products/my-style', { params: { limit } });
+  },
   getCategoryMenu: () => {
     return client.get('/categories/menu');
   },
   getProductVariants: (id) => {
     return client.get(`/products/${id}/variants`);
+  },
+  getMyUsualSize: (id) => {
+    return client.get(`/products/${id}/my-usual-size`);
   },
   getSimilarProducts: (id, limit = 8) => {
     return client.get(`/products/${id}/similar`, { params: { limit } });
@@ -133,6 +142,9 @@ export const api = {
   },
   removeFromCartByProduct: (productId) => {
     return client.delete(`/cart/product/${productId}`);
+  },
+  swapCartItemVariant: (productId, newProductId) => {
+    return client.put(`/cart/product/${productId}/swap`, { new_product_id: newProductId });
   },
   clearCart: () => {
     return client.delete('/cart');
@@ -285,6 +297,18 @@ export const api = {
   syncWishlist: (productIds) => {
     return client.post('/wishlist/sync', { product_ids: productIds });
   },
+  getWishlistShareStatus: () => {
+    return client.get('/wishlist/share');
+  },
+  enableWishlistShare: () => {
+    return client.post('/wishlist/share');
+  },
+  disableWishlistShare: () => {
+    return client.delete('/wishlist/share');
+  },
+  getSharedWishlist: (token) => {
+    return client.get(`/wishlist/shared/${token}`);
+  },
 
   // Saved for Later (account-backed, syncs across devices once logged in)
   getSavedForLater: () => {
@@ -341,6 +365,12 @@ export const api = {
   getMyTickets: () => client.get('/support/tickets'),
   getAdminTickets: (status) => client.get('/support/tickets/admin/all', { params: status ? { status } : {} }),
   updateSupportTicket: (id, payload) => client.put(`/support/tickets/${id}`, payload),
+
+  // Support ticket conversation thread ("chat with us" follow-up on a ticket)
+  getTicketThread: (id) => client.get(`/support/tickets/${id}/messages`),
+  sendTicketMessage: (id, message) => client.post(`/support/tickets/${id}/messages`, { message }),
+  sendAdminTicketMessage: (id, message) => client.post(`/support/tickets/${id}/admin-messages`, { message }),
+  getSupportUnreadCount: () => client.get('/support/tickets/unread-count'),
 
   // Loyalty ("Hills Rewards" points - earn on delivery, redeem at checkout)
   getLoyaltyBalance: () => client.get('/loyalty/balance'),
