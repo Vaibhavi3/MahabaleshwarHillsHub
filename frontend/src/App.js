@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import api from './api/axiosConfig';
 import { logout, setUser } from './features/authSlice';
 import { setWishlistItems, clearWishlist, mapWishlistResponse } from './features/wishlistSlice';
+import { setSavedForLaterItems, clearSavedForLater, mapSavedForLaterResponse } from './features/savedForLaterSlice';
 import { setCartItems, clearCart, mapCartResponse } from './features/cartSlice';
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -14,6 +15,7 @@ import ProductDetail from './pages/ProductDetail';
 import CollectionDetail from './pages/CollectionDetail';
 import Cart from './pages/Cart';
 import Wishlist from './pages/Wishlist';
+import SharedWishlist from './pages/SharedWishlist';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import Account from './pages/Account';
@@ -41,6 +43,7 @@ function App() {
       .catch(() => {
         dispatch(logout());
         dispatch(clearWishlist());
+        dispatch(clearSavedForLater());
         dispatch(clearCart());
       });
   }, [dispatch, token, user]);
@@ -54,6 +57,12 @@ function App() {
     const localIds = wishlistItems.map((item) => item.id);
     api.syncWishlist(localIds)
       .then((response) => dispatch(setWishlistItems(mapWishlistResponse(response.data))))
+      .catch(() => {});
+    // "Saved for Later" bag items are account-only (added via the Cart
+    // page, which already requires login), so there's no guest-local list
+    // to merge here - just pull the account's current list.
+    api.getSavedForLater()
+      .then((response) => dispatch(setSavedForLaterItems(mapSavedForLaterResponse(response.data))))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
@@ -82,6 +91,7 @@ function App() {
           <Route path="/collections/:slug" element={<CollectionDetail />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/wishlist" element={<Wishlist />} />
+          <Route path="/wishlist/shared/:token" element={<SharedWishlist />} />
           <Route path="/gift-cards" element={<GiftCards />} />
           <Route path="/help" element={<Help />} />
           <Route path="/track-order" element={<TrackOrder />} />

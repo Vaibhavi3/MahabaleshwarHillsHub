@@ -146,6 +146,9 @@ class CartItemCreate(BaseModel):
 class CartItemUpdate(BaseModel):
     quantity: int = Field(..., ge=1)
 
+class CartItemSwap(BaseModel):
+    new_product_id: int
+
 class CartItemResponse(BaseModel):
     id: int
     quantity: int
@@ -179,6 +182,10 @@ class OrderItemResponse(OrderItemCreate):
     order_id: int
     product_name: Optional[str] = None
     product_image: Optional[str] = None
+    # Whether the current user has already reviewed this item's product -
+    # computed per-request from the reviews table, never stored. Drives the
+    # "Rate & Review" CTA on the order history page.
+    reviewed: bool = False
 
     class Config:
         from_attributes = True
@@ -197,6 +204,10 @@ class OrderCreate(BaseModel):
     gift_card_code: Optional[str] = None
     is_gift: bool = False
     gift_message: Optional[str] = Field(None, max_length=300)
+    # "Buy Now" checkout: an explicit item list that bypasses the account
+    # cart entirely, so a direct-from-PDP purchase never reads from or
+    # clears whatever the shopper already has saved in their bag.
+    buy_now_items: Optional[List[CartItemCreate]] = None
 
 class OrderUpdate(BaseModel):
     status: Optional[str] = None
@@ -449,6 +460,30 @@ class WishlistItemResponse(BaseModel):
 
 class WishlistSyncRequest(BaseModel):
     product_ids: List[int] = Field(default_factory=list, max_length=200)
+
+
+class WishlistShareStatusResponse(BaseModel):
+    enabled: bool
+    token: Optional[str] = None
+
+
+class SharedWishlistResponse(BaseModel):
+    owner_first_name: Optional[str] = None
+    items: List[WishlistItemResponse]
+
+
+class SavedForLaterItemResponse(BaseModel):
+    id: int
+    quantity: int
+    created_at: datetime
+    product: ProductResponse
+
+    class Config:
+        from_attributes = True
+
+
+class SaveForLaterCreate(BaseModel):
+    quantity: int = Field(1, ge=1)
 
 
 class RecentlyViewedResponse(BaseModel):
