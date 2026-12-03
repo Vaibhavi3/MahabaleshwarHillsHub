@@ -16,7 +16,7 @@ import OffersList from '../components/OffersList';
 import RecentlyViewed, { recordProductView } from '../components/RecentlyViewed';
 import SizeGuideModal from '../components/SizeGuideModal';
 import { FiHeart, FiTruck, FiShield, FiRefreshCw, FiBell, FiCheck, FiMaximize } from 'react-icons/fi';
-import { parseProductSize } from '../utils/sizeGuide';
+import { parseProductSize, fitVerdict } from '../utils/sizeGuide';
 import toast from 'react-hot-toast';
 
 const BRAND = 'Ancles Home Socks';
@@ -53,7 +53,7 @@ const ProductDetail = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { token } = useSelector((state) => state.auth);
+  const { token, user } = useSelector((state) => state.auth);
   const wishlistItems = useSelector((state) => state.wishlist.items);
   const wishlisted = product ? wishlistItems.some((item) => item.id === product.id) : false;
 
@@ -268,7 +268,9 @@ const ProductDetail = () => {
     product.mrp && product.mrp > product.price ? Math.round(((product.mrp - product.price) / product.mrp) * 100) : 0;
   const outOfStock = product.stock <= 0;
   const lowStock = !outOfStock && product.stock <= 5;
+  const sizeInfo = parseProductSize(product);
   const sizeDisplay = describeSize(product);
+  const myFit = fitVerdict(sizeInfo, user?.foot_length_cm);
 
   return (
     <div className={`container mx-auto px-4 py-8 ${showStickyBar ? 'pb-24 md:pb-8' : ''}`}>
@@ -435,6 +437,15 @@ const ProductDetail = () => {
             >
               <FiMaximize size={14} /> Size Guide
             </button>
+            {!myFit && user && !user.foot_length_cm && (sizeInfo.kind === 'footwear' || sizeInfo.kind === 'sock') && (
+              <button
+                type="button"
+                onClick={() => setSizeGuideOpen(true)}
+                className="text-muted text-xs hover:underline"
+              >
+                Save your foot length for a personal fit check
+              </button>
+            )}
             <div className="flex items-center gap-2">
               <span className="font-bold uppercase">Qty:</span>
               <input
@@ -448,6 +459,12 @@ const ProductDetail = () => {
               />
             </div>
           </div>
+
+          {myFit && (
+            <p className={`text-xs mb-6 ${myFit.fit === 'good' ? 'text-emerald-700' : 'text-muted'}`}>
+              {myFit.text}
+            </p>
+          )}
 
           <div ref={buyBoxRef} className={outOfStock ? 'mb-2' : 'mb-8'}>
             {outOfStock ? (

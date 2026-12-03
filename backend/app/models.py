@@ -26,6 +26,11 @@ class User(Base):
     referral_code = Column(String(20), unique=True, index=True)
     wishlist_share_token = Column(String(64), unique=True, index=True, nullable=True)
     stripe_customer_id = Column(String(255), nullable=True)
+    # Saved foot length (cm), measured the same way as the Size & Fit Guide's
+    # "How to Measure" steps. Lets every product page show a personalised fit
+    # match instead of making the customer re-measure and re-check the chart
+    # on every listing, like Myntra/Ajio's saved "My Size" profile.
+    foot_length_cm = Column(Float, nullable=True)
     # Set when the shopper finishes the Style Finder quiz (see
     # app/utils/style_finder.py) and picks a vibe rather than "surprise
     # me" - used only to label a "More In Your Style" rail on the
