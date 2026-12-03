@@ -11,6 +11,7 @@ import {
   FiMessageSquare,
   FiTag,
   FiStar,
+  FiShoppingBag,
 } from 'react-icons/fi';
 
 const UNREAD_POLL_MS = 60000;
@@ -24,6 +25,7 @@ const TYPE_ICON = {
   back_in_stock: FiBell,
   price_drop: FiTag,
   review_request: FiStar,
+  cart_reminder: FiShoppingBag,
 };
 
 const timeAgo = (iso) => {
