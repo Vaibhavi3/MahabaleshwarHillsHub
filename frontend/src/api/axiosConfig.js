@@ -2,6 +2,7 @@ import axios from 'axios';
 import store from '../store';
 import { logout } from '../features/authSlice';
 import { clearWishlist } from '../features/wishlistSlice';
+import { clearSavedForLater } from '../features/savedForLaterSlice';
 import { clearCart } from '../features/cartSlice';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
@@ -36,6 +37,7 @@ client.interceptors.response.use(
     if (error.response?.status === 401) {
       store.dispatch(logout());
       store.dispatch(clearWishlist());
+      store.dispatch(clearSavedForLater());
       store.dispatch(clearCart());
     }
     return Promise.reject(error);
@@ -132,6 +134,9 @@ export const api = {
   removeFromCartByProduct: (productId) => {
     return client.delete(`/cart/product/${productId}`);
   },
+  swapCartItemVariant: (productId, newProductId) => {
+    return client.put(`/cart/product/${productId}/swap`, { new_product_id: newProductId });
+  },
   clearCart: () => {
     return client.delete('/cart');
   },
@@ -205,13 +210,21 @@ export const api = {
   },
 
   // Payments - Stripe
-  createPaymentIntent: (orderId) => {
-    return client.post('/payments/create-payment-intent', null, { params: { order_id: orderId } });
+  createPaymentIntent: (orderId, { saveCard, paymentMethodId } = {}) => {
+    return client.post('/payments/create-payment-intent', null, {
+      params: { order_id: orderId, save_card: saveCard || undefined, payment_method_id: paymentMethodId || undefined },
+    });
   },
   confirmPayment: (orderId, paymentIntentId) => {
     return client.post('/payments/confirm', null, {
       params: { order_id: orderId, payment_intent_id: paymentIntentId },
     });
+  },
+  getSavedCards: () => {
+    return client.get('/payments/saved-cards');
+  },
+  deleteSavedCard: (paymentMethodId) => {
+    return client.delete(`/payments/saved-cards/${paymentMethodId}`);
   },
 
   // Payments - Razorpay
@@ -278,6 +291,29 @@ export const api = {
   syncWishlist: (productIds) => {
     return client.post('/wishlist/sync', { product_ids: productIds });
   },
+  getWishlistShareStatus: () => {
+    return client.get('/wishlist/share');
+  },
+  enableWishlistShare: () => {
+    return client.post('/wishlist/share');
+  },
+  disableWishlistShare: () => {
+    return client.delete('/wishlist/share');
+  },
+  getSharedWishlist: (token) => {
+    return client.get(`/wishlist/shared/${token}`);
+  },
+
+  // Saved for Later (account-backed, syncs across devices once logged in)
+  getSavedForLater: () => {
+    return client.get('/saved-for-later');
+  },
+  saveForLater: (productId, quantity = 1) => {
+    return client.post(`/saved-for-later/${productId}`, { quantity });
+  },
+  removeSavedForLater: (productId) => {
+    return client.delete(`/saved-for-later/${productId}`);
+  },
 
   // Recently viewed (account-backed when logged in, browser-local for guests)
   getRecentlyViewed: (limit = 8, exclude = null) => {
@@ -323,6 +359,12 @@ export const api = {
   getMyTickets: () => client.get('/support/tickets'),
   getAdminTickets: (status) => client.get('/support/tickets/admin/all', { params: status ? { status } : {} }),
   updateSupportTicket: (id, payload) => client.put(`/support/tickets/${id}`, payload),
+
+  // Support ticket conversation thread ("chat with us" follow-up on a ticket)
+  getTicketThread: (id) => client.get(`/support/tickets/${id}/messages`),
+  sendTicketMessage: (id, message) => client.post(`/support/tickets/${id}/messages`, { message }),
+  sendAdminTicketMessage: (id, message) => client.post(`/support/tickets/${id}/admin-messages`, { message }),
+  getSupportUnreadCount: () => client.get('/support/tickets/unread-count'),
 
   // Loyalty ("Hills Rewards" points - earn on delivery, redeem at checkout)
   getLoyaltyBalance: () => client.get('/loyalty/balance'),
