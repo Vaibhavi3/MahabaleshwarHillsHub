@@ -5,16 +5,30 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app import models, schemas
-from app.utils.auth import get_current_user, get_current_admin_user
+from app.utils.auth import get_current_user, get_current_admin_user, get_current_user_optional
 
 router = APIRouter()
 
 
-def compute_discount(coupon: models.Coupon, order_total: float) -> tuple[bool, str, float]:
+def is_first_time_customer(db: Session, user: models.User) -> bool:
+    """A "new customer" is one who has never had an order placed on their
+    account - checked fresh against the orders table (any status; even a
+    pending/failed-payment attempt already used up the account's welcome
+    offer), never a flag stored at signup, so it stays correct no matter
+    how old the account is."""
+    return db.query(models.Order.id).filter(models.Order.user_id == user.id).first() is None
+
+
+def compute_discount(
+    coupon: models.Coupon, order_total: float, is_first_order: bool = True
+) -> tuple[bool, str, float]:
     """Shared validation used by both the preview endpoint and order creation.
     Returns (is_valid, message, discount_amount)."""
     if not coupon:
         return False, "Invalid coupon code", 0
+
+    if coupon.new_customers_only and not is_first_order:
+        return False, "This offer is only valid on your first order", 0
 
     if not coupon.is_active:
         return False, "This coupon is no longer active", 0
@@ -47,11 +61,12 @@ def compute_discount(coupon: models.Coupon, order_total: float) -> tuple[bool, s
 def validate_coupon(
     payload: schemas.CouponValidateRequest,
     db: Session = Depends(get_db),
-    _user: models.User = Depends(get_current_user),
+    user: models.User = Depends(get_current_user),
 ):
     """Preview a coupon's discount for the current cart total (does not consume usage)."""
     coupon = db.query(models.Coupon).filter(models.Coupon.code.ilike(payload.code.strip())).first()
-    valid, message, discount = compute_discount(coupon, payload.order_total)
+    is_first_order = is_first_time_customer(db, user) if coupon and coupon.new_customers_only else True
+    valid, message, discount = compute_discount(coupon, payload.order_total, is_first_order)
     return schemas.CouponValidateResponse(
         valid=valid,
         message=message,
@@ -61,11 +76,17 @@ def validate_coupon(
 
 
 @router.get("/coupons/active", response_model=list[schemas.CouponPublicResponse])
-def list_active_coupons(db: Session = Depends(get_db)):
+def list_active_coupons(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user_optional),
+):
     """Public "Available Offers" listing, Myntra/Nykaa/Ajio-style: lets a
     shopper discover and apply a live coupon without already knowing its
     code from somewhere else. Excludes coupons that are inactive, expired,
-    or have hit their usage limit."""
+    hit their usage limit, or (for a logged-in shopper who has already
+    placed an order) a "new customers only" welcome offer they're no
+    longer eligible for - a guest still sees it, since they may yet turn
+    out to be a new customer."""
     now = datetime.now(timezone.utc)
     candidates = (
         db.query(models.Coupon)
@@ -82,6 +103,8 @@ def list_active_coupons(db: Session = Depends(get_db)):
             if expires_at < now:
                 continue
         if coupon.usage_limit is not None and coupon.used_count >= coupon.usage_limit:
+            continue
+        if coupon.new_customers_only and current_user is not None and not is_first_time_customer(db, current_user):
             continue
         active.append(coupon)
     return active
