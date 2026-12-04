@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.utils.auth import get_current_user, get_current_admin_user
-from app.routes.coupons import compute_discount
+from app.routes.coupons import compute_discount, is_first_time_customer
 from app.utils.multibuy import compute_multibuy_discount
 from app.utils.invoice import generate_invoice_pdf
 from app.utils.refunds import issue_refund
@@ -102,7 +102,8 @@ def create_order(
         coupon = None
         if order.coupon_code:
             coupon = db.query(models.Coupon).filter(models.Coupon.code.ilike(order.coupon_code.strip())).first()
-            valid, message, discount_amount = compute_discount(coupon, total_amount)
+            is_first_order = is_first_time_customer(db, current_user) if coupon and coupon.new_customers_only else True
+            valid, message, discount_amount = compute_discount(coupon, total_amount, is_first_order)
             if not valid:
                 raise HTTPException(status_code=400, detail=message)
             coupon_code = coupon.code

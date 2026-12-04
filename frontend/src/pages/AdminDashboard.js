@@ -41,6 +41,7 @@ const EMPTY_COUPON_FORM = {
   usage_limit: '',
   is_active: true,
   expires_at: '',
+  new_customers_only: false,
 };
 
 const EMPTY_COLLECTION_FORM = {
@@ -279,6 +280,7 @@ const AdminDashboard = () => {
       usage_limit: couponForm.usage_limit ? parseInt(couponForm.usage_limit, 10) : undefined,
       is_active: couponForm.is_active,
       expires_at: couponForm.expires_at ? new Date(couponForm.expires_at).toISOString() : undefined,
+      new_customers_only: couponForm.new_customers_only,
     };
     try {
       if (couponForm.id) {
@@ -309,6 +311,7 @@ const AdminDashboard = () => {
       usage_limit: coupon.usage_limit || '',
       is_active: coupon.is_active,
       expires_at: coupon.expires_at ? coupon.expires_at.slice(0, 10) : '',
+      new_customers_only: coupon.new_customers_only || false,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -800,6 +803,15 @@ const AdminDashboard = () => {
               <input type="checkbox" name="is_active" checked={couponForm.is_active} onChange={handleCouponFormChange} />
               Active (shown in "Available Offers" to shoppers)
             </label>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                name="new_customers_only"
+                checked={couponForm.new_customers_only}
+                onChange={handleCouponFormChange}
+              />
+              Welcome offer - only valid on a shopper's first order
+            </label>
             <textarea
               name="description"
               value={couponForm.description}
@@ -838,7 +850,14 @@ const AdminDashboard = () => {
                 <tbody>
                   {coupons.map((c) => (
                     <tr key={c.id} className="border-t">
-                      <td className="p-3 font-semibold">{c.code}</td>
+                      <td className="p-3 font-semibold">
+                        {c.code}
+                        {c.new_customers_only && (
+                          <span className="ml-2 text-[10px] font-bold uppercase tracking-wide bg-brand/10 text-brand px-1.5 py-0.5 rounded">
+                            New customers
+                          </span>
+                        )}
+                      </td>
                       <td className="p-3">{c.discount_type === 'percent' ? `${c.discount_value}%` : `₹${c.discount_value}`}</td>
                       <td className="p-3">₹{c.min_order_value}</td>
                       <td className="p-3">

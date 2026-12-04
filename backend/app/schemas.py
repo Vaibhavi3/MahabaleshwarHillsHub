@@ -331,6 +331,7 @@ class CouponBase(BaseModel):
     usage_limit: Optional[int] = Field(None, gt=0)
     is_active: bool = True
     expires_at: Optional[datetime] = None
+    new_customers_only: bool = False
 
 class CouponCreate(CouponBase):
     pass
@@ -344,6 +345,7 @@ class CouponUpdate(BaseModel):
     usage_limit: Optional[int] = Field(None, gt=0)
     is_active: Optional[bool] = None
     expires_at: Optional[datetime] = None
+    new_customers_only: Optional[bool] = None
 
 class CouponResponse(CouponBase):
     id: int
@@ -362,6 +364,7 @@ class CouponPublicResponse(BaseModel):
     discount_value: float
     min_order_value: float
     max_discount: Optional[float] = None
+    new_customers_only: bool = False
 
     class Config:
         from_attributes = True

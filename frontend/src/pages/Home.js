@@ -47,6 +47,7 @@ const Home = () => {
   const [loading, setLoading] = useState(true);
   const [catalogSize, setCatalogSize] = useState(null);
   const [styleFinderOpen, setStyleFinderOpen] = useState(false);
+  const [welcomeOffer, setWelcomeOffer] = useState(null);
 
   useEffect(() => {
     const load = async () => {
@@ -74,12 +75,39 @@ const Home = () => {
       }
     };
     load();
+
+    // The backend already drops this from "/coupons/active" for a logged-in
+    // shopper who has placed a prior order, so any "new customers only"
+    // coupon reaching this list is genuinely still open to whoever is
+    // viewing the homepage right now - a guest included.
+    api
+      .getActiveCoupons()
+      .then((res) => {
+        const offer = res.data.find((c) => c.new_customers_only);
+        if (offer) setWelcomeOffer(offer);
+      })
+      .catch(() => {});
   }, []);
 
   const visibleCategories = loading ? CATEGORIES : CATEGORIES.filter((cat) => categoryThumbs[cat.slug]);
 
+  const welcomeOfferText = (() => {
+    if (!welcomeOffer) return null;
+    const { discount_type, discount_value, max_discount, min_order_value } = welcomeOffer;
+    let text = discount_type === 'percent' ? `${discount_value}% off` : `₹${discount_value} off`;
+    if (discount_type === 'percent' && max_discount) text += ` (up to ₹${max_discount})`;
+    if (min_order_value > 0) text += ` on orders above ₹${min_order_value}`;
+    return text;
+  })();
+
   return (
     <div className="bg-white">
+      {welcomeOffer && (
+        <div className="bg-brand text-white text-center py-2.5 px-4 text-xs md:text-sm font-semibold">
+          New here? Get {welcomeOfferText} on your first order - use code{' '}
+          <span className="font-extrabold tracking-wide">{welcomeOffer.code}</span> at checkout
+        </div>
+      )}
       <section
         className="relative bg-ink text-white bg-cover bg-center"
         style={{ backgroundImage: `url(${heroHills})` }}
