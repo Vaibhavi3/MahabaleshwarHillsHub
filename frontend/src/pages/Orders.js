@@ -8,6 +8,7 @@ import CancelOrderModal from '../components/CancelOrderModal';
 import ReturnRequestModal from '../components/ReturnRequestModal';
 import ReturnRequestStatus from '../components/ReturnRequestStatus';
 import RateReviewModal from '../components/RateReviewModal';
+import ShipmentTracking from '../components/ShipmentTracking';
 import { addToCart } from '../features/cartSlice';
 import { FiAward, FiDownload, FiRefreshCw, FiLifeBuoy, FiGift, FiLink, FiStar, FiCheckCircle } from 'react-icons/fi';
 
@@ -258,6 +259,11 @@ const Orders = () => {
                 createdAt={order.created_at}
               />
             </div>
+            {(order.status === 'shipped' || order.status === 'delivered') && (
+              <div className="mb-4">
+                <ShipmentTracking carrier={order.carrier} trackingNumber={order.tracking_number} />
+              </div>
+            )}
             {order.is_gift && order.gift_message && (
               <div className="flex items-start gap-2.5 bg-brand-light/20 border border-brand-light rounded-lg px-4 py-3 mb-4">
                 <FiGift className="text-brand shrink-0 mt-0.5" />
