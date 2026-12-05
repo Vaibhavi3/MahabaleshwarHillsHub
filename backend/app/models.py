@@ -146,6 +146,7 @@ class Order(Base):
     payment_method = Column(String(50))
     shipping_address = Column(Text)
     tracking_number = Column(String(100))
+    carrier = Column(String(60))
     notes = Column(Text)
     cancellation_reason = Column(String(255))
     points_redeemed = Column(Integer, default=0, nullable=False, server_default="0")

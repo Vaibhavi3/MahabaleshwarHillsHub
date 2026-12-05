@@ -459,11 +459,25 @@ def update_order(
 
     if status_changed:
         db.add(models.OrderStatusHistory(order_id=order.id, status=new_status))
+
+        # When an order is marked "shipped" with a carrier/tracking ID
+        # already on file (set in this same request or an earlier one),
+        # surface it in the notification itself - the same courier name +
+        # tracking ID Myntra/Nykaa/Ajio show once a shipment goes out.
+        notify_body = None
+        if new_status == "shipped" and order.tracking_number:
+            notify_body = (
+                f"Shipped via {order.carrier} - Tracking ID: {order.tracking_number}"
+                if order.carrier
+                else f"Tracking ID: {order.tracking_number}"
+            )
+
         notify(
             db,
             order.user_id,
             "order_status",
             f"Order #{order.order_number} is now {new_status.replace('_', ' ').title()}",
+            body=notify_body,
             link="/orders",
         )
 

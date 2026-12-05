@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import api, { getImageUrl } from '../api/axiosConfig';
 import toast from 'react-hot-toast';
 import TicketThread from '../components/TicketThread';
+import { CARRIERS } from '../constants/carriers';
 
 const EMPTY_FORM = {
   id: null,
@@ -61,6 +62,8 @@ const AdminDashboard = () => {
   const [coupons, setCoupons] = useState([]);
   const [returnRequests, setReturnRequests] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [shippingDrafts, setShippingDrafts] = useState({});
+  const [savingShippingId, setSavingShippingId] = useState(null);
   const [expandedTicketId, setExpandedTicketId] = useState(null);
   const [page, setPage] = useState(0);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -239,6 +242,38 @@ const AdminDashboard = () => {
       loadOrders();
     } catch (error) {
       toast.error('Update failed');
+    }
+  };
+
+  const getShippingDraft = (order) =>
+    shippingDrafts[order.id] || { carrier: order.carrier || '', tracking_number: order.tracking_number || '' };
+
+  const handleShippingDraftChange = (orderId, field, value) => {
+    setShippingDrafts((prev) => ({
+      ...prev,
+      [orderId]: { ...(prev[orderId] || {}), [field]: value },
+    }));
+  };
+
+  const handleSaveShipping = async (order) => {
+    const draft = getShippingDraft(order);
+    setSavingShippingId(order.id);
+    try {
+      await api.updateOrder(order.id, {
+        carrier: draft.carrier || null,
+        tracking_number: draft.tracking_number.trim() || null,
+      });
+      toast.success('Shipping details saved');
+      setShippingDrafts((prev) => {
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      loadOrders();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Could not save shipping details');
+    } finally {
+      setSavingShippingId(null);
     }
   };
 
@@ -605,6 +640,44 @@ const AdminDashboard = () => {
                   </select>
                 </div>
                 <p className="text-sm text-gray-600 mb-2">{order.shipping_address}</p>
+                <div className="flex flex-wrap items-end gap-2 bg-surface rounded-lg px-3 py-2.5 mb-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-muted mb-1">Carrier</label>
+                    <select
+                      value={getShippingDraft(order).carrier}
+                      onChange={(e) => handleShippingDraftChange(order.id, 'carrier', e.target.value)}
+                      className="border rounded px-2 py-1 text-sm"
+                    >
+                      <option value="">Not set</option>
+                      {CARRIERS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-muted mb-1">Tracking ID</label>
+                    <input
+                      type="text"
+                      value={getShippingDraft(order).tracking_number}
+                      onChange={(e) => handleShippingDraftChange(order.id, 'tracking_number', e.target.value)}
+                      placeholder="e.g. EP123456789IN"
+                      className="border rounded px-2 py-1 text-sm w-44"
+                    />
+                  </div>
+                  <button
+                    onClick={() => handleSaveShipping(order)}
+                    disabled={savingShippingId === order.id}
+                    className="btn-secondary px-3 py-1 text-xs disabled:opacity-50"
+                  >
+                    {savingShippingId === order.id ? 'Saving...' : 'Save Shipping Info'}
+                  </button>
+                  <span className="text-[11px] text-muted">
+                    Shown to the customer on their order page and the public tracker, and included in the
+                    "shipped" notification.
+                  </span>
+                </div>
                 {order.is_gift && (
                   <p className="text-sm bg-brand-light/20 border border-brand-light rounded-lg px-3 py-2 mb-2">
                     <span className="font-bold text-ink">Gift note for packing:</span>{' '}

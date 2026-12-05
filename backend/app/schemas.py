@@ -225,6 +225,7 @@ class OrderUpdate(BaseModel):
     status: Optional[str] = None
     payment_status: Optional[str] = None
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     notes: Optional[str] = None
 
 class OrderCancelRequest(BaseModel):
@@ -251,6 +252,7 @@ class OrderResponse(BaseModel):
     payment_status: str
     payment_method: str
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     cancellation_reason: Optional[str] = None
     points_redeemed: int = 0
     points_discount_amount: float = 0
@@ -312,6 +314,7 @@ class OrderTrackingResponse(BaseModel):
     status: str
     payment_status: str
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     total_amount: float
     created_at: datetime
     items: List[TrackedOrderItem] = []
