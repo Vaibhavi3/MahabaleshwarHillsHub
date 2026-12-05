@@ -197,6 +197,15 @@ export const api = {
     files.forEach((file) => formData.append('files', file));
     return client.post(`/reviews/${reviewId}/photos`, formData);
   },
+  getMyReviews: () => {
+    return client.get('/reviews/mine');
+  },
+  updateReview: (reviewId, reviewData) => {
+    return client.put(`/reviews/${reviewId}`, reviewData);
+  },
+  deleteReview: (reviewId) => {
+    return client.delete(`/reviews/${reviewId}`);
+  },
 
   // Product Q&A
   getProductQuestions: (productId) => {

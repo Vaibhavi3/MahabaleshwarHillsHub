@@ -22,6 +22,7 @@ import Orders from './pages/Orders';
 import Account from './pages/Account';
 import Addresses from './pages/Addresses';
 import Rewards from './pages/Rewards';
+import MyReviews from './pages/MyReviews';
 import GiftCards from './pages/GiftCards';
 import Help from './pages/Help';
 import TrackOrder from './pages/TrackOrder';
@@ -134,6 +135,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <Rewards />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-reviews"
+            element={
+              <ProtectedRoute>
+                <MyReviews />
               </ProtectedRoute>
             }
           />

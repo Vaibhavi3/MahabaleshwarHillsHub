@@ -411,6 +411,13 @@ class ReviewHelpfulResponse(BaseModel):
     helpful_count: int
     voted_helpful: bool
 
+class MyReviewResponse(ReviewResponse):
+    """A review joined with just enough of its product to render a "My
+    Reviews" row and link back to the product - never the full product
+    payload."""
+    product_name: str
+    product_image: Optional[str] = None
+
 class QuestionCreate(BaseModel):
     product_id: int
     question: str = Field(..., min_length=3, max_length=500)

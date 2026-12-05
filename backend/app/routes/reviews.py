@@ -86,6 +86,34 @@ def get_product_reviews(
     return [_to_response(r, voted_review_ids) for r in reviews]
 
 
+@router.get("/reviews/mine", response_model=list[schemas.MyReviewResponse])
+def get_my_reviews(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """All reviews the current customer has written, across every product,
+    newest first - the one place they can see, edit, or delete what they
+    wrote, same as Myntra/Nykaa/Ajio's account "My Reviews" page."""
+    reviews = (
+        db.query(models.Review)
+        .filter(models.Review.user_id == current_user.id)
+        .order_by(models.Review.created_at.desc())
+        .all()
+    )
+
+    result = []
+    for review in reviews:
+        base = _to_response(review, set())
+        result.append(
+            schemas.MyReviewResponse(
+                **base.dict(),
+                product_name=review.product.name if review.product else "Product no longer available",
+                product_image=review.product.image_url if review.product else None,
+            )
+        )
+    return result
+
+
 @router.post("/reviews", response_model=schemas.ReviewResponse)
 def create_review(
     review: schemas.ReviewCreate,
