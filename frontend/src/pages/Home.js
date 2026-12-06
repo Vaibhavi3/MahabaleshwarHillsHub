@@ -6,6 +6,7 @@ import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import RecentlyViewed from '../components/RecentlyViewed';
 import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
+import PromoCarousel from '../components/PromoCarousel';
 import StyleFinderModal from '../components/StyleFinderModal';
 import MyStyleRail from '../components/MyStyleRail';
 import toast from 'react-hot-toast';
@@ -78,9 +79,10 @@ const Home = () => {
 
   const visibleCategories = loading ? CATEGORIES : CATEGORIES.filter((cat) => categoryThumbs[cat.slug]);
 
-  return (
-    <div className="bg-white">
-      <section
+  const brandSlide = {
+    key: 'brand',
+    render: () => (
+      <div
         className="relative bg-ink text-white bg-cover bg-center"
         style={{ backgroundImage: `url(${heroHills})` }}
       >
@@ -110,7 +112,13 @@ const Home = () => {
             Backdrop: the Mahabaleshwar hills &mdash; photo by Vinayaraj, Wikimedia Commons, CC BY-SA 4.0
           </p>
         </div>
-      </section>
+      </div>
+    ),
+  };
+
+  return (
+    <div className="bg-white">
+      <PromoCarousel brandSlide={brandSlide} />
 
       <section className="border-b border-gray-100">
         <div className="container mx-auto px-4 py-8 grid grid-cols-2 md:grid-cols-4 gap-6">
