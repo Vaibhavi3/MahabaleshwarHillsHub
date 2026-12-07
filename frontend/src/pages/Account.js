@@ -123,9 +123,18 @@ const Account = () => {
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl">
       <div className="flex items-center gap-4 mb-8">
-        <div className="w-16 h-16 rounded-full bg-brand text-white flex items-center justify-center text-xl font-extrabold shrink-0">
-          {initials}
-        </div>
+        {user.avatar_url ? (
+          <img
+            src={user.avatar_url}
+            alt=""
+            className="w-16 h-16 rounded-full object-cover shrink-0"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <div className="w-16 h-16 rounded-full bg-brand text-white flex items-center justify-center text-xl font-extrabold shrink-0">
+            {initials}
+          </div>
+        )}
         <div>
           <h1 className="text-2xl font-extrabold text-ink">
             {user.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : user.username}

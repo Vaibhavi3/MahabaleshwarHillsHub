@@ -4,7 +4,9 @@ import { useDispatch } from 'react-redux';
 import api from '../api/axiosConfig';
 import { setUser } from '../features/authSlice';
 import PhoneOtpLogin from '../components/PhoneOtpLogin';
+import GoogleLoginButton from '../components/GoogleLoginButton';
 import { phoneAuthEnabled } from '../utils/phoneAuth';
+import { googleAuthEnabled } from '../utils/googleAuth';
 import toast from 'react-hot-toast';
 
 const Auth = () => {
@@ -38,6 +40,14 @@ const Auth = () => {
           <h1 className="text-xl font-extrabold text-ink mb-1">Login or Sign up</h1>
           <p className="text-sm text-muted mb-6">Use your mobile number - no password needed.</p>
           <PhoneOtpLogin onLoggedIn={handlePhoneLoggedIn} referralCode={searchParams.get('ref') || ''} />
+          {googleAuthEnabled && (
+            <div className="flex items-center gap-3 my-5 text-xs font-semibold text-muted uppercase">
+              <div className="flex-1 border-t" /> or <div className="flex-1 border-t" />
+            </div>
+          )}
+          {googleAuthEnabled && (
+            <GoogleLoginButton onLoggedIn={handlePhoneLoggedIn} referralCode={searchParams.get('ref') || ''} />
+          )}
           <div className="border-t mt-6 pt-4 text-center">
             <button type="button" onClick={() => setMethod('password')} className="text-sm text-brand font-bold hover:underline">
               Login with username &amp; password instead
@@ -181,6 +191,14 @@ const Auth = () => {
             {submitting ? 'Please wait...' : mode === 'login' ? 'Login' : 'Create Account'}
           </button>
         </form>
+        {googleAuthEnabled && (
+          <>
+            <div className="flex items-center gap-3 my-5 text-xs font-semibold text-muted uppercase">
+              <div className="flex-1 border-t" /> or <div className="flex-1 border-t" />
+            </div>
+            <GoogleLoginButton onLoggedIn={handlePhoneLoggedIn} referralCode={searchParams.get('ref') || ''} />
+          </>
+        )}
         {phoneAuthEnabled && (
           <div className="border-t mt-6 pt-4 text-center">
             <button type="button" onClick={() => setMethod('otp')} className="text-sm text-brand font-bold hover:underline">

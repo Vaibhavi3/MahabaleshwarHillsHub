@@ -11,7 +11,9 @@ const firebaseConfig = {
 export const phoneAuthEnabled = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 let authPromise;
-const getAuthModule = () => {
+// Exported so googleAuth.js can reuse the same lazily-initialized Firebase
+// app/auth instance instead of calling initializeApp() a second time.
+export const getAuthModule = () => {
   if (!authPromise) {
     // Loaded on demand so the Firebase SDK isn't in every page's bundle.
     authPromise = Promise.all([import('firebase/app'), import('firebase/auth')]).then(([appMod, authMod]) => {
