@@ -39,6 +39,7 @@ class UserResponse(UserBase):
     is_admin: bool
     loyalty_points: int = 0
     preferred_vibe: Optional[str] = None
+    avatar_url: Optional[str] = None
     created_at: datetime
 
     class Config:
@@ -562,6 +563,13 @@ class PhoneVerifyResponse(BaseModel):
     access_token: Optional[str] = None
     token_type: Optional[str] = None
     user: Optional[UserResponse] = None
+
+class GoogleTokenRequest(BaseModel):
+    id_token: str = Field(..., min_length=20)
+    referral_code: Optional[str] = Field(None, max_length=20)
+
+class GoogleAuthResponse(TokenResponse):
+    new_user: bool = False
 
 class CRMLeadCreate(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=80)

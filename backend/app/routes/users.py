@@ -6,7 +6,8 @@ from app.utils.auth import get_password_hash, verify_password, create_access_tok
 from app.utils.loyalty import SIGNUP_BONUS_POINTS, REFERRAL_REFEREE_BONUS_POINTS
 from app.utils.referral import generate_referral_code
 from app.schemas import LoginRequest
-from app.utils.firebase_auth import FirebaseTokenError, verify_phone_id_token, phone_digits
+from app.utils.firebase_auth import FirebaseTokenError, verify_phone_id_token, verify_google_id_token, phone_digits
+import re
 import secrets
 
 router = APIRouter()
@@ -77,6 +78,53 @@ def phone_register(payload: schemas.PhoneRegisterRequest, db: Session = Depends(
         referral_code=payload.referral_code,
     )
     return _token_response(register(new_user, db))
+
+
+@router.post("/auth/google", response_model=schemas.GoogleAuthResponse)
+def google_auth(payload: schemas.GoogleTokenRequest, db: Session = Depends(get_db)):
+    """Log in or sign up with "Continue with Google". If an account already
+    has this email (made with a password or phone), it's linked to the
+    Google account rather than creating a duplicate."""
+    try:
+        profile = verify_google_id_token(payload.id_token)
+    except FirebaseTokenError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+
+    db_user = db.query(models.User).filter(models.User.google_sub == profile["sub"]).first()
+    is_new = False
+
+    if not db_user:
+        db_user = db.query(models.User).filter(models.User.email == profile["email"]).first()
+
+        if db_user:
+            db_user.google_sub = profile["sub"]
+            if not db_user.avatar_url and profile.get("picture"):
+                db_user.avatar_url = profile["picture"]
+            db.commit()
+            db.refresh(db_user)
+        else:
+            is_new = True
+            username_base = re.sub(r"[^a-z0-9]", "", profile["email"].split("@")[0].lower())[:40] or "shopper"
+            username = username_base
+            while db.query(models.User).filter(models.User.username == username).first():
+                username = f"{username_base}{secrets.randbelow(10000)}"
+
+            name_parts = profile["name"].split()
+            new_user = schemas.UserCreate(
+                username=username,
+                email=profile["email"],
+                password=secrets.token_urlsafe(24),
+                first_name=name_parts[0] if name_parts else "Shopper",
+                last_name=" ".join(name_parts[1:]) or None,
+                referral_code=payload.referral_code,
+            )
+            db_user = register(new_user, db)
+            db_user.google_sub = profile["sub"]
+            db_user.avatar_url = profile.get("picture")
+            db.commit()
+            db.refresh(db_user)
+
+    return {**_token_response(db_user), "new_user": is_new}
 
 
 @router.post("/auth/register", response_model=schemas.UserResponse)
