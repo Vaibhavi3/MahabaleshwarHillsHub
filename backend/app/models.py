@@ -388,6 +388,22 @@ class StockAlert(Base):
     user = relationship("User")
 
 
+class WishlistCollection(Base):
+    """A named sub-list within a shopper's wishlist (e.g. "Gifts for Mom"),
+    inspired by Myntra's wishlist collections. WishlistItem.collection_id
+    is nullable, so items left unassigned simply stay in the default "All
+    Items" view - introducing collections never hides anything a shopper
+    already saved."""
+    __tablename__ = "wishlist_collections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String(60), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User")
+
+
 class WishlistItem(Base):
     """`price_at_add` snapshots the product's price the moment it was
     wishlisted, so the Wishlist page can show a "Price Dropped" badge by
@@ -402,12 +418,14 @@ class WishlistItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False, index=True)
+    collection_id = Column(Integer, ForeignKey("wishlist_collections.id"), nullable=True, index=True)
     price_at_add = Column(Float)
     price_drop_notified = Column(Boolean, default=False, nullable=False, server_default="false")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User")
     product = relationship("Product")
+    collection = relationship("WishlistCollection")
 
     __table_args__ = (UniqueConstraint("user_id", "product_id", name="uq_wishlist_user_product"),)
 
