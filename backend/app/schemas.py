@@ -464,6 +464,7 @@ class WishlistItemResponse(BaseModel):
     id: int
     created_at: datetime
     price_at_add: Optional[float] = None
+    collection_id: Optional[int] = None
     product: ProductResponse
 
     class Config:
@@ -472,6 +473,28 @@ class WishlistItemResponse(BaseModel):
 
 class WishlistSyncRequest(BaseModel):
     product_ids: List[int] = Field(default_factory=list, max_length=200)
+
+
+class WishlistCollectionResponse(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    item_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class WishlistCollectionCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class WishlistCollectionUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class WishlistItemCollectionUpdate(BaseModel):
+    collection_id: Optional[int] = None
 
 
 class WishlistShareStatusResponse(BaseModel):

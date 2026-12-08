@@ -309,6 +309,21 @@ export const api = {
   getSharedWishlist: (token) => {
     return client.get(`/wishlist/shared/${token}`);
   },
+  getWishlistCollections: () => {
+    return client.get('/wishlist/collections');
+  },
+  createWishlistCollection: (name) => {
+    return client.post('/wishlist/collections', { name });
+  },
+  renameWishlistCollection: (collectionId, name) => {
+    return client.put(`/wishlist/collections/${collectionId}`, { name });
+  },
+  deleteWishlistCollection: (collectionId) => {
+    return client.delete(`/wishlist/collections/${collectionId}`);
+  },
+  moveWishlistItemToList: (productId, collectionId) => {
+    return client.put(`/wishlist/${productId}/list`, { collection_id: collectionId });
+  },
 
   // Saved for Later (account-backed, syncs across devices once logged in)
   getSavedForLater: () => {
