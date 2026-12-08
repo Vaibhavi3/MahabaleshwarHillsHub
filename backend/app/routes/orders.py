@@ -20,6 +20,7 @@ import uuid
 
 router = APIRouter()
 
+
 # Statuses from which a customer may still self-cancel. Once an order has
 # shipped it's already in the courier's hands, so cancellation has to go
 # through support instead (matches Myntra/Nykaa/Ajio's "cancel before
@@ -581,6 +582,19 @@ def update_order(
                     body=f"From order #{order.order_number}",
                     link="/rewards",
                 )
+
+            # Nudge toward "Rate & Review" the moment an order is actually
+            # delivered, inspired by Myntra/Nykaa/Ajio's post-delivery
+            # review prompt. Guarded by the same points_credited check, so
+            # it fires exactly once per order.
+            notify(
+                db,
+                order.user_id,
+                "review_request",
+                "How was your order?",
+                body=f"Rate the items from order #{order.order_number}",
+                link="/orders",
+            )
 
             # "Invite & Earn": the referrer's bonus is tied to the referred
             # friend's FIRST delivered order (like Ajio's "referrer earns

@@ -10,6 +10,7 @@ import {
   FiRefreshCw,
   FiMessageSquare,
   FiTag,
+  FiStar,
   FiShoppingBag,
 } from 'react-icons/fi';
 
@@ -23,6 +24,7 @@ const TYPE_ICON = {
   support_ticket: FiMessageSquare,
   back_in_stock: FiBell,
   price_drop: FiTag,
+  review_request: FiStar,
   cart_reminder: FiShoppingBag,
 };
 
