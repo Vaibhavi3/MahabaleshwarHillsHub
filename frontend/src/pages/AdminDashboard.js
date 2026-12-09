@@ -41,6 +41,18 @@ const EMPTY_COUPON_FORM = {
   usage_limit: '',
   is_active: true,
   expires_at: '',
+  is_featured: false,
+};
+
+// UTC ISO string -> the "YYYY-MM-DDTHH:mm" shape a datetime-local input
+// needs, rendered in the browser's own local time (matches what typing a
+// new value into that same input produces via `new Date(value)`).
+const toDatetimeLocalValue = (isoString) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 const EMPTY_COLLECTION_FORM = {
@@ -279,7 +291,12 @@ const AdminDashboard = () => {
       usage_limit: couponForm.usage_limit ? parseInt(couponForm.usage_limit, 10) : undefined,
       is_active: couponForm.is_active,
       expires_at: couponForm.expires_at ? new Date(couponForm.expires_at).toISOString() : undefined,
+      is_featured: couponForm.is_featured,
     };
+    if (payload.is_featured && !payload.expires_at) {
+      toast.error('A Flash Sale needs an expiry date/time to count down to');
+      return;
+    }
     try {
       if (couponForm.id) {
         // Code can't be changed via the admin update endpoint - drop it.
@@ -308,7 +325,8 @@ const AdminDashboard = () => {
       max_discount: coupon.max_discount || '',
       usage_limit: coupon.usage_limit || '',
       is_active: coupon.is_active,
-      expires_at: coupon.expires_at ? coupon.expires_at.slice(0, 10) : '',
+      expires_at: toDatetimeLocalValue(coupon.expires_at),
+      is_featured: coupon.is_featured || false,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -791,7 +809,7 @@ const AdminDashboard = () => {
             />
             <input
               name="expires_at"
-              type="date"
+              type="datetime-local"
               value={couponForm.expires_at}
               onChange={handleCouponFormChange}
               className="border rounded-lg px-4 py-2"
@@ -799,6 +817,10 @@ const AdminDashboard = () => {
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" name="is_active" checked={couponForm.is_active} onChange={handleCouponFormChange} />
               Active (shown in "Available Offers" to shoppers)
+            </label>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" name="is_featured" checked={couponForm.is_featured} onChange={handleCouponFormChange} />
+              Feature as Flash Sale (homepage/shop countdown banner - needs an expiry above; only one offer can be featured at a time)
             </label>
             <textarea
               name="description"
@@ -845,11 +867,16 @@ const AdminDashboard = () => {
                         {c.used_count}
                         {c.usage_limit ? ` / ${c.usage_limit}` : ''}
                       </td>
-                      <td className="p-3">{c.expires_at ? new Date(c.expires_at).toLocaleDateString() : 'Never'}</td>
-                      <td className="p-3">
+                      <td className="p-3">{c.expires_at ? new Date(c.expires_at).toLocaleString() : 'Never'}</td>
+                      <td className="p-3 flex flex-wrap gap-1">
                         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${c.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
                           {c.is_active ? 'Active' : 'Inactive'}
                         </span>
+                        {c.is_featured && (
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand/10 text-brand">
+                            Flash Sale
+                          </span>
+                        )}
                       </td>
                       <td className="p-3 flex gap-3">
                         <button onClick={() => handleEditCoupon(c)} className="text-purple-600 hover:underline">

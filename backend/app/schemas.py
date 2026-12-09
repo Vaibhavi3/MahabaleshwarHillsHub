@@ -339,6 +339,7 @@ class CouponBase(BaseModel):
     usage_limit: Optional[int] = Field(None, gt=0)
     is_active: bool = True
     expires_at: Optional[datetime] = None
+    is_featured: bool = False
 
 class CouponCreate(CouponBase):
     pass
@@ -352,6 +353,7 @@ class CouponUpdate(BaseModel):
     usage_limit: Optional[int] = Field(None, gt=0)
     is_active: Optional[bool] = None
     expires_at: Optional[datetime] = None
+    is_featured: Optional[bool] = None
 
 class CouponResponse(CouponBase):
     id: int
@@ -370,6 +372,21 @@ class CouponPublicResponse(BaseModel):
     discount_value: float
     min_order_value: float
     max_discount: Optional[float] = None
+
+    class Config:
+        from_attributes = True
+
+class FeaturedCouponResponse(BaseModel):
+    """Public "Flash Sale" view for the homepage/PLP countdown banner -
+    adds expires_at (needed to count down to) on top of the public offer
+    fields, still no usage_limit/used_count."""
+    code: str
+    description: Optional[str] = None
+    discount_type: str
+    discount_value: float
+    min_order_value: float
+    max_discount: Optional[float] = None
+    expires_at: datetime
 
     class Config:
         from_attributes = True

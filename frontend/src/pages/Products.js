@@ -6,6 +6,7 @@ import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import { FiFilter, FiX, FiChevronDown, FiSearch, FiPackage } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { SOCK_SUBCATEGORIES } from '../constants/sockSubcategories';
+import FlashSaleBanner from '../components/FlashSaleBanner';
 
 const CATEGORY_LABELS = {
   socks: 'Home Socks',
@@ -262,6 +263,7 @@ const Products = () => {
 
   return (
     <div className="container mx-auto px-4 py-6">
+      <FlashSaleBanner className="mb-6" />
       <div className="mb-6">
         <p className="text-xs text-muted uppercase tracking-wide mb-1">
           Home {selectedCategory && `/ ${CATEGORY_LABELS[selectedCategory] || selectedCategory}`}
