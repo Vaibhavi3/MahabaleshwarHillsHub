@@ -313,6 +313,13 @@ class Coupon(Base):
     used_count = Column(Integer, default=0)
     is_active = Column(Boolean, default=True)
     expires_at = Column(DateTime(timezone=True))
+    # Marks this as the site's current time-boxed "Flash Sale", shown with a
+    # live countdown on the homepage/PLP, inspired by Myntra EORS's "Early
+    # Access Starts In" countdown banner. Only one coupon is featured at a
+    # time (enforced in the coupons route) and it only surfaces once it has
+    # a real expires_at - the countdown is always to a deadline this coupon
+    # actually stops working at, never a fabricated one.
+    is_featured = Column(Boolean, default=False, nullable=False, server_default="false")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

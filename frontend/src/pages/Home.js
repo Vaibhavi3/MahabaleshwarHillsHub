@@ -8,6 +8,7 @@ import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
 import StyleFinderModal from '../components/StyleFinderModal';
 import MyStyleRail from '../components/MyStyleRail';
+import FlashSaleBanner from '../components/FlashSaleBanner';
 import toast from 'react-hot-toast';
 import { FiTruck, FiRefreshCw, FiShield, FiHeart, FiCompass } from 'react-icons/fi';
 import heroHills from '../assets/hero-hills.jpg';
@@ -80,6 +81,9 @@ const Home = () => {
 
   return (
     <div className="bg-white">
+      <div className="container mx-auto px-4 pt-3">
+        <FlashSaleBanner />
+      </div>
       <section
         className="relative bg-ink text-white bg-cover bg-center"
         style={{ backgroundImage: `url(${heroHills})` }}
