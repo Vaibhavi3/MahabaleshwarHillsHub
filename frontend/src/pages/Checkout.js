@@ -5,7 +5,7 @@ import { loadStripe } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import api from '../api/axiosConfig';
 import { clearCart } from '../features/cartSlice';
-import { FiTruck, FiShield, FiCheck, FiAward, FiGift, FiX, FiPackage, FiCreditCard } from 'react-icons/fi';
+import { FiTruck, FiShield, FiCheck, FiAward, FiGift, FiX, FiPackage, FiCreditCard, FiZap } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AddressBook from '../components/AddressBook';
 import { computeMultibuyDiscount } from '../utils/multibuy';
@@ -267,6 +267,8 @@ const Checkout = () => {
   const [giftCardInput, setGiftCardInput] = useState('');
   const [appliedGiftCard, setAppliedGiftCard] = useState(null);
   const [applyingGiftCard, setApplyingGiftCard] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [useWalletCredit, setUseWalletCredit] = useState(false);
   const [isGift, setIsGift] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const GIFT_MESSAGE_LIMIT = 300;
@@ -286,7 +288,13 @@ const Checkout = () => {
   const giftCardAmount = appliedGiftCard
     ? Math.max(0, Math.min(appliedGiftCard.balance, totalBeforeGiftCard - 1))
     : 0;
-  const total = Math.max(0, totalBeforeGiftCard - giftCardAmount);
+  const totalBeforeWallet = Math.max(0, totalBeforeGiftCard - giftCardAmount);
+  // Same Re 1 floor as every other discount - any credit beyond that
+  // stays in the wallet for a future order.
+  const walletAmount = useWalletCredit
+    ? Math.max(0, Math.min(walletBalance, totalBeforeWallet - 1))
+    : 0;
+  const total = Math.max(0, totalBeforeWallet - walletAmount);
 
   useEffect(() => {
     api.getLoyaltyBalance()
@@ -294,6 +302,9 @@ const Checkout = () => {
       .catch(() => {});
     api.getSavedCards()
       .then((response) => setSavedCards(response.data))
+      .catch(() => {});
+    api.getWalletBalance()
+      .then((response) => setWalletBalance(response.data.balance))
       .catch(() => {});
   }, []);
 
@@ -344,6 +355,7 @@ const Checkout = () => {
         coupon_code: couponCode || undefined,
         redeem_points: pointsToRedeem,
         gift_card_code: appliedGiftCard?.code || undefined,
+        wallet_amount: walletAmount,
         is_gift: isGift,
         gift_message: isGift ? giftMessage.trim() || undefined : undefined,
         buy_now_items: buyNowItem ? [{ product_id: buyNowItem.id, quantity: buyNowItem.quantity }] : undefined,
@@ -473,6 +485,27 @@ const Checkout = () => {
                 )}
               </div>
 
+              {walletBalance > 0 && (
+                <div className="border border-gray-200 rounded-lg p-4">
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useWalletCredit}
+                      onChange={(e) => setUseWalletCredit(e.target.checked)}
+                      className="accent-brand w-4 h-4 mt-0.5"
+                    />
+                    <span>
+                      <span className="flex items-center gap-1.5 font-semibold text-ink text-sm">
+                        <FiZap className="text-brand" /> Use Hills Store Credit
+                      </span>
+                      <span className="text-xs text-muted">
+                        You have ₹{walletBalance.toFixed(0)} available
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
+
               <div className="border border-gray-200 rounded-lg p-4">
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
@@ -548,7 +581,7 @@ const Checkout = () => {
               <FiPackage className="shrink-0" /> Mix &amp; Match Socks: {multibuy.percent}% off {multibuy.eligibleQuantity} Home Socks applied
             </p>
           )}
-          {(multibuy.amount > 0 || couponCode || pointsToRedeem > 0 || giftCardAmount > 0) && (
+          {(multibuy.amount > 0 || couponCode || pointsToRedeem > 0 || giftCardAmount > 0 || walletAmount > 0) && (
             <div className="space-y-1 mb-2 pb-2 border-b">
               <div className="flex justify-between text-sm text-gray-600">
                 <span>Subtotal</span>
@@ -576,6 +609,12 @@ const Checkout = () => {
                 <div className="flex justify-between text-sm text-emerald-700 font-semibold">
                   <span>Gift Card ({appliedGiftCard.code})</span>
                   <span>- ₹{giftCardAmount.toFixed(2)}</span>
+                </div>
+              )}
+              {walletAmount > 0 && (
+                <div className="flex justify-between text-sm text-emerald-700 font-semibold">
+                  <span>Hills Store Credit</span>
+                  <span>- ₹{walletAmount.toFixed(2)}</span>
                 </div>
               )}
             </div>

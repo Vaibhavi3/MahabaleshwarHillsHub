@@ -382,6 +382,11 @@ export const api = {
   getLoyaltyBalance: () => client.get('/loyalty/balance'),
   getLoyaltyTransactions: () => client.get('/loyalty/transactions'),
 
+  // Hills Store Credit ("wallet" - instant credit chosen instead of a
+  // gateway refund on a return, redeemed at checkout like a gift card)
+  getWalletBalance: () => client.get('/wallet/balance'),
+  getWalletTransactions: () => client.get('/wallet/transactions'),
+
   // Referrals ("Invite & Earn" - share a code, earn points when a referred friend's first order is delivered)
   getMyReferrals: () => client.get('/referrals/me'),
 

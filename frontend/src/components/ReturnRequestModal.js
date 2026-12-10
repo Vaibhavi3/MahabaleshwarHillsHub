@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FiX } from 'react-icons/fi';
+import { FiX, FiZap, FiCreditCard } from 'react-icons/fi';
 import api, { getImageUrl } from '../api/axiosConfig';
 
 const REASONS = [
@@ -13,9 +13,10 @@ const REASONS = [
 /**
  * Self-service "Return or Exchange" request, styled after Myntra/Nykaa/
  * Ajio's post-delivery return flow on My Orders: pick return vs exchange,
- * a reason, and (for exchange) which colour/size to swap for. Only shown
- * for items still inside the 7-day return window already promised on the
- * homepage and product page trust badges.
+ * a reason, (for a return) how to be refunded, and (for exchange) which
+ * colour/size to swap for. Only shown for items still inside the 7-day
+ * return window already promised on the homepage and product page trust
+ * badges.
  */
 const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
   const [variants, setVariants] = useState([]);
@@ -23,6 +24,7 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
   const [requestType, setRequestType] = useState('return');
   const [reason, setReason] = useState('');
   const [exchangeProductId, setExchangeProductId] = useState('');
+  const [refundMethod, setRefundMethod] = useState('original_payment');
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -55,6 +57,7 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
         reason,
         comment: comment.trim() || undefined,
         exchange_product_id: requestType === 'exchange' ? Number(exchangeProductId) : undefined,
+        refund_method: requestType === 'return' ? refundMethod : undefined,
       });
     } finally {
       setSubmitting(false);
@@ -109,6 +112,52 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
             <p className="text-xs text-muted mt-1">No other colour/size is currently in stock to exchange for.</p>
           )}
         </div>
+
+        {requestType === 'return' && (
+          <div className="mb-5">
+            <h3 className="font-bold text-ink uppercase text-xs mb-2 tracking-wide">How should we refund you?</h3>
+            <div className="space-y-2">
+              <label
+                className={`flex items-start gap-3 border rounded-lg px-3 py-2.5 cursor-pointer ${
+                  refundMethod === 'store_credit' ? 'border-brand ring-1 ring-brand' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="refund-method"
+                  checked={refundMethod === 'store_credit'}
+                  onChange={() => setRefundMethod('store_credit')}
+                  className="accent-brand w-4 h-4 mt-0.5"
+                />
+                <span className="text-sm">
+                  <span className="flex items-center gap-1.5 font-semibold text-ink">
+                    <FiZap className="text-brand shrink-0" /> Instant credit to Hills Store Credit
+                  </span>
+                  <span className="text-muted text-xs">Ready to use on your next order as soon as this request is completed.</span>
+                </span>
+              </label>
+              <label
+                className={`flex items-start gap-3 border rounded-lg px-3 py-2.5 cursor-pointer ${
+                  refundMethod === 'original_payment' ? 'border-brand ring-1 ring-brand' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="refund-method"
+                  checked={refundMethod === 'original_payment'}
+                  onChange={() => setRefundMethod('original_payment')}
+                  className="accent-brand w-4 h-4 mt-0.5"
+                />
+                <span className="text-sm">
+                  <span className="flex items-center gap-1.5 font-semibold text-ink">
+                    <FiCreditCard className="text-brand shrink-0" /> Refund to original payment method
+                  </span>
+                  <span className="text-muted text-xs">Back to the card/UPI/bank you paid with, via Stripe or Razorpay.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        )}
 
         {requestType === 'exchange' && (
           <div className="mb-5">

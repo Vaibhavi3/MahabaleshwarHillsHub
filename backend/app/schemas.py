@@ -222,6 +222,7 @@ class OrderCreate(BaseModel):
     coupon_code: Optional[str] = None
     redeem_points: int = Field(0, ge=0)
     gift_card_code: Optional[str] = None
+    wallet_amount: float = Field(0, ge=0)
     is_gift: bool = False
     gift_message: Optional[str] = Field(None, max_length=300)
     # "Buy Now" checkout: an explicit item list that bypasses the account
@@ -265,6 +266,7 @@ class OrderResponse(BaseModel):
     points_earned: int = 0
     gift_card_code: Optional[str] = None
     gift_card_amount: float = 0
+    wallet_amount: float = 0
     is_gift: bool = False
     gift_message: Optional[str] = None
     refunded_amount: float = 0
@@ -634,6 +636,10 @@ class ReturnRequestCreate(BaseModel):
     reason: str = Field(..., min_length=1, max_length=255)
     comment: Optional[str] = None
     exchange_product_id: Optional[int] = None
+    # Only meaningful for request_type="return" - how the shopper wants
+    # their money back. Ignored (forced to "original_payment") for an
+    # exchange, which swaps stock rather than return money.
+    refund_method: str = Field("original_payment", pattern="^(original_payment|store_credit)$")
 
 class ReturnRequestStatusUpdate(BaseModel):
     status: str = Field(..., pattern="^(requested|approved|rejected|picked_up|completed)$")
@@ -653,6 +659,7 @@ class ReturnRequestResponse(BaseModel):
     exchange_product_id: Optional[int] = None
     exchange_product_name: Optional[str] = None
     status: str
+    refund_method: str = "original_payment"
     refund_amount: float = 0
     refund_status: str = "none"
     created_at: datetime
@@ -719,6 +726,21 @@ class LoyaltyTransactionResponse(BaseModel):
     order_id: Optional[int] = None
     points: int
     reason: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class WalletBalanceResponse(BaseModel):
+    balance: float
+
+class WalletTransactionResponse(BaseModel):
+    id: int
+    order_id: Optional[int] = None
+    return_request_id: Optional[int] = None
+    amount: float
+    reason: str
+    balance_after: float
     created_at: datetime
 
     class Config:

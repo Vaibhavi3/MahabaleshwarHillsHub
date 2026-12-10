@@ -96,6 +96,9 @@ def create_return_request(
         reason=payload.reason.strip(),
         comment=(payload.comment or "").strip() or None,
         exchange_product_id=exchange_product_id,
+        # An exchange swaps stock rather than return money, so it never
+        # carries a refund method - only a "return" choice matters here.
+        refund_method=payload.refund_method if payload.request_type == "return" else "original_payment",
         status="requested",
     )
     db.add(request)
@@ -149,15 +152,32 @@ def update_return_request_status(
             if item and item.product:
                 item.product.stock += item.quantity
             # A return hands money back; an exchange only swaps stock, so
-            # only "return" triggers a real gateway refund for what this
-            # item was actually paid - never a fabricated one.
-            if item and item.order:
-                result = issue_refund(db, item.order, item.price * item.quantity, "return_completed")
-                request.refund_amount = result["amount_refunded"]
-                request.refund_status = (
-                    "refunded" if result["amount_refunded"] > 0
-                    else ("failed" if result["status"] == "failed" else "none")
-                )
+            # only "return" triggers a refund for what this item was
+            # actually paid - never a fabricated amount.
+            if item:
+                amount = round(item.price * item.quantity, 2)
+                if request.refund_method == "store_credit":
+                    # Instant Hills Store Credit - this store's own
+                    # ledger, so unlike a gateway refund it never fails or
+                    # takes days to land.
+                    user = request.user
+                    user.wallet_balance = round(user.wallet_balance + amount, 2)
+                    db.add(models.WalletTransaction(
+                        user_id=user.id,
+                        return_request_id=request.id,
+                        amount=amount,
+                        reason="return_store_credit",
+                        balance_after=user.wallet_balance,
+                    ))
+                    request.refund_amount = amount
+                    request.refund_status = "refunded"
+                elif item.order:
+                    result = issue_refund(db, item.order, amount, "return_completed")
+                    request.refund_amount = result["amount_refunded"]
+                    request.refund_status = (
+                        "refunded" if result["amount_refunded"] > 0
+                        else ("failed" if result["status"] == "failed" else "none")
+                    )
         else:
             if item and item.product:
                 item.product.stock += item.quantity

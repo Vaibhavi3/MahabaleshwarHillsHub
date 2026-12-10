@@ -2,8 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/axiosConfig';
 import toast from 'react-hot-toast';
-import { FiAward, FiArrowUpRight, FiArrowDownRight, FiGift, FiCopy, FiCheck, FiUsers } from 'react-icons/fi';
+import { FiAward, FiArrowUpRight, FiArrowDownRight, FiGift, FiCopy, FiCheck, FiUsers, FiZap } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
+
+const WALLET_REASON_LABELS = {
+  return_store_credit: 'Return refunded as store credit',
+  order_redeemed: 'Used at checkout',
+  order_redeemed_refund: 'Refunded (order cancelled)',
+};
 
 const REASON_LABELS = {
   signup_bonus: 'Welcome bonus',
@@ -63,20 +69,26 @@ const Rewards = () => {
   const [balance, setBalance] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [referrals, setReferrals] = useState(null);
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [walletTransactions, setWalletTransactions] = useState([]);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [balanceResponse, txResponse, referralsResponse] = await Promise.all([
+        const [balanceResponse, txResponse, referralsResponse, walletBalanceResponse, walletTxResponse] = await Promise.all([
           api.getLoyaltyBalance(),
           api.getLoyaltyTransactions(),
           api.getMyReferrals(),
+          api.getWalletBalance(),
+          api.getWalletTransactions(),
         ]);
         setBalance(balanceResponse.data);
         setTransactions(txResponse.data);
         setReferrals(referralsResponse.data);
+        setWalletBalance(walletBalanceResponse.data.balance);
+        setWalletTransactions(walletTxResponse.data);
       } catch (error) {
         toast.error('Failed to load Hills Rewards');
       } finally {
@@ -145,6 +157,47 @@ const Rewards = () => {
           </div>
         </div>
       </div>
+
+      {walletBalance !== null && (
+        <div className="border border-gray-200 rounded-lg p-6 mb-10">
+          <div className="flex items-center gap-2 mb-2">
+            <FiZap className="text-brand" size={20} />
+            <h2 className="text-lg font-bold text-ink">Hills Store Credit</h2>
+          </div>
+          <p className="text-sm text-muted mb-4">
+            Instant, this-store-only credit - choose it instead of a gateway refund when you complete a return, and
+            it's applied at checkout just like a gift card.
+          </p>
+          <div className="bg-surface rounded-lg px-5 py-4 mb-5">
+            <p className="text-xs uppercase tracking-wide text-muted mb-1">Your balance</p>
+            <p className="text-3xl font-extrabold text-ink">₹{walletBalance.toFixed(0)}</p>
+          </div>
+          {walletTransactions.length > 0 && (
+            <div className="space-y-2">
+              {walletTransactions.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between border-t border-gray-100 pt-3">
+                  <div className="flex items-center gap-3">
+                    {tx.amount >= 0 ? (
+                      <FiArrowUpRight className="text-emerald-600 shrink-0" />
+                    ) : (
+                      <FiArrowDownRight className="text-red-500 shrink-0" />
+                    )}
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{WALLET_REASON_LABELS[tx.reason] || tx.reason}</p>
+                      <p className="text-xs text-muted">
+                        {new Date(tx.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`text-sm font-bold ${tx.amount >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                    {tx.amount >= 0 ? '+' : ''}₹{tx.amount.toFixed(0)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {referrals && (
         <div className="border border-brand/20 rounded-lg p-6 mb-10">
