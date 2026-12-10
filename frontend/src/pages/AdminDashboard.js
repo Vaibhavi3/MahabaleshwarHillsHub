@@ -668,8 +668,15 @@ const AdminDashboard = () => {
                 {r.request_type === 'exchange' && (
                   <p className="text-sm text-gray-600">Exchange for: {r.exchange_product_name}</p>
                 )}
+                {r.request_type === 'return' && r.refund_status === 'none' && (
+                  <p className="text-sm text-gray-600">
+                    Refund method: {r.refund_method === 'store_credit' ? 'Hills Store Credit (instant on completion)' : 'Original payment method'}
+                  </p>
+                )}
                 {r.request_type === 'return' && r.refund_status === 'refunded' && (
-                  <p className="text-sm text-emerald-700 font-semibold">₹{r.refund_amount.toFixed(2)} refunded</p>
+                  <p className="text-sm text-emerald-700 font-semibold">
+                    ₹{r.refund_amount.toFixed(2)} {r.refund_method === 'store_credit' ? 'credited as Hills Store Credit' : 'refunded'}
+                  </p>
                 )}
                 {r.request_type === 'return' && r.refund_status === 'failed' && (
                   <p className="text-sm text-red-600 font-semibold">

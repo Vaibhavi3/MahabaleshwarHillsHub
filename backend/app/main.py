@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.database import engine, Base
-from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, pincode
+from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, pincode, wallet
 import logging
 
 # Configure logging
@@ -59,6 +59,7 @@ app.include_router(search.router, prefix="/api", tags=["search"])
 app.include_router(notifications.router, prefix="/api", tags=["notifications"])
 app.include_router(collections.router, prefix="/api", tags=["collections"])
 app.include_router(pincode.router, prefix="/api", tags=["pincode"])
+app.include_router(wallet.router, prefix="/api", tags=["wallet"])
 
 
 @app.get("/")

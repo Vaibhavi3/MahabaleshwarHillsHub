@@ -23,6 +23,12 @@ class User(Base):
     is_admin = Column(Boolean, default=False)
     loyalty_points = Column(Integer, default=0, nullable=False, server_default="0")
     lifetime_spend = Column(Float, default=0, nullable=False, server_default="0")
+    # "Hills Store Credit" balance - instant, this-store-only credit, kept
+    # separate from Hills Rewards points. Mainly funded by choosing store
+    # credit instead of a gateway refund on a return (see ReturnRequest
+    # .refund_method / WalletTransaction below), and spent the same way a
+    # gift card is: as a checkout deduction.
+    wallet_balance = Column(Float, default=0, nullable=False, server_default="0")
     referral_code = Column(String(20), unique=True, index=True)
     wishlist_share_token = Column(String(64), unique=True, index=True, nullable=True)
     stripe_customer_id = Column(String(255), nullable=True)
@@ -154,6 +160,7 @@ class Order(Base):
     points_credited = Column(Boolean, default=False, nullable=False, server_default="false")
     gift_card_code = Column(String(20))
     gift_card_amount = Column(Float, default=0, nullable=False, server_default="0")
+    wallet_amount = Column(Float, default=0, nullable=False, server_default="0")
     is_gift = Column(Boolean, default=False, nullable=False, server_default="false")
     gift_message = Column(String(300))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -478,6 +485,15 @@ class ReturnRequest(Base):
     comment = Column(Text)
     exchange_product_id = Column(Integer, ForeignKey("products.id"))
     status = Column(String(20), default="requested", index=True)
+    # For a "return": how the shopper wants their money back, chosen at
+    # request time. "original_payment" issues a real Stripe/Razorpay
+    # refund on completion (see app/utils/refunds.py). "store_credit"
+    # instead credits Hills Store Credit (User.wallet_balance) the moment
+    # it's completed - no gateway call, so it never fails or takes days to
+    # land, matching Myntra/Nykaa/Ajio's "instant refund to wallet" choice.
+    # Always "original_payment" for an exchange, which swaps stock rather
+    # than return money.
+    refund_method = Column(String(20), default="original_payment", nullable=False, server_default="original_payment")
     # Set when an admin marks a "return" request completed - a real
     # gateway refund for this item's paid price is issued at that point
     # (see app/utils/refunds.py). Stays "none" for exchanges, which swap
@@ -537,6 +553,27 @@ class LoyaltyTransaction(Base):
 
     user = relationship("User")
     order = relationship("Order")
+
+
+class WalletTransaction(Base):
+    """Ledger entry for "Hills Store Credit" (User.wallet_balance) - an
+    append-only history mirroring LoyaltyTransaction above, so a credit
+    balance is always explainable. Funded by choosing store credit over a
+    gateway refund on a return, spent as a checkout deduction."""
+    __tablename__ = "wallet_transactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    order_id = Column(Integer, ForeignKey("orders.id"), nullable=True, index=True)
+    return_request_id = Column(Integer, ForeignKey("return_requests.id"), nullable=True, index=True)
+    amount = Column(Float, nullable=False)  # positive = credit, negative = spent
+    reason = Column(String(30), nullable=False)  # return_store_credit | order_redeemed | order_redeemed_refund
+    balance_after = Column(Float, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User")
+    order = relationship("Order")
+    return_request = relationship("ReturnRequest")
 
 
 class Referral(Base):

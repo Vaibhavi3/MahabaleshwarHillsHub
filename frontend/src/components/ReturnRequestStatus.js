@@ -32,7 +32,9 @@ const ReturnRequestStatus = ({ request, orderId }) => (
     {request.status === 'completed' && request.request_type === 'return' && (
       request.refund_status === 'refunded' ? (
         <span className="text-xs text-emerald-700 font-semibold">
-          ₹{request.refund_amount.toFixed(0)} refunded to your original payment method
+          {request.refund_method === 'store_credit'
+            ? `₹${request.refund_amount.toFixed(0)} credited to your Hills Store Credit`
+            : `₹${request.refund_amount.toFixed(0)} refunded to your original payment method`}
         </span>
       ) : request.refund_status === 'failed' ? (
         <span className="text-xs text-muted">

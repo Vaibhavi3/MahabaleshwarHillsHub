@@ -140,6 +140,21 @@ def create_order(
                 raise HTTPException(status_code=400, detail="This gift card can't be applied to this order")
             total_amount = round(total_amount - gift_card_amount, 2)
 
+        wallet_amount = 0.0
+        requested_wallet_amount = order.wallet_amount or 0
+        if requested_wallet_amount > 0:
+            if requested_wallet_amount > current_user.wallet_balance:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"You only have ₹{current_user.wallet_balance:.0f} of Hills Store Credit available",
+                )
+            # Same Re 1 floor as points/gift card - any credit beyond that
+            # stays in the wallet for next time.
+            wallet_amount = round(min(requested_wallet_amount, current_user.wallet_balance, max(total_amount - 1, 0)), 2)
+            if wallet_amount <= 0:
+                raise HTTPException(status_code=400, detail="Hills Store Credit can't be applied to this order")
+            total_amount = round(total_amount - wallet_amount, 2)
+
         order_number = f"ORD-{uuid.uuid4().hex[:8].upper()}"
         gift_message = order.gift_message.strip() if order.is_gift and order.gift_message else None
         db_order = models.Order(
@@ -154,6 +169,7 @@ def create_order(
             points_discount_amount=points_discount_amount,
             gift_card_code=gift_card.code if gift_card else None,
             gift_card_amount=gift_card_amount,
+            wallet_amount=wallet_amount,
             is_gift=order.is_gift,
             gift_message=gift_message,
             shipping_address=order.shipping_address,
@@ -196,6 +212,16 @@ def create_order(
             gift_card.balance = round(gift_card.balance - gift_card_amount, 2)
             if gift_card.balance <= 0:
                 gift_card.status = "redeemed"
+
+        if wallet_amount > 0:
+            current_user.wallet_balance = round(current_user.wallet_balance - wallet_amount, 2)
+            db.add(models.WalletTransaction(
+                user_id=current_user.id,
+                order_id=db_order.id,
+                amount=-wallet_amount,
+                reason="order_redeemed",
+                balance_after=current_user.wallet_balance,
+            ))
 
         db.commit()
     except HTTPException:
@@ -288,6 +314,16 @@ def cancel_order(
             gift_card.balance = round(gift_card.balance + order.gift_card_amount, 2)
             gift_card.status = "active"
 
+    if order.wallet_amount > 0:
+        current_user.wallet_balance = round(current_user.wallet_balance + order.wallet_amount, 2)
+        db.add(models.WalletTransaction(
+            user_id=current_user.id,
+            order_id=order.id,
+            amount=order.wallet_amount,
+            reason="order_redeemed_refund",
+            balance_after=current_user.wallet_balance,
+        ))
+
     order.status = "cancelled"
     order.cancellation_reason = reason
     db.add(models.OrderStatusHistory(order_id=order.id, status="cancelled"))
@@ -302,9 +338,9 @@ def cancel_order(
     db.commit()
 
     # Refund whatever was actually charged via Stripe/Razorpay - the
-    # loyalty-point and gift-card amounts above are this store's own
-    # ledgers and get restored directly, but real money only comes back
-    # through the gateway it was paid through.
+    # loyalty-point, gift-card, and wallet amounts above are this store's
+    # own ledgers and get restored directly, but real money only comes
+    # back through the gateway it was paid through.
     if order.payment_status == "completed":
         issue_refund(db, order, order.total_amount, "order_cancelled")
 
