@@ -123,6 +123,9 @@ export const api = {
   phoneRegister: (payload) => {
     return client.post('/auth/phone/register', payload);
   },
+  googleLogin: (idToken, referralCode) => {
+    return client.post('/auth/google/login', { id_token: idToken, referral_code: referralCode || undefined });
+  },
   getCurrentUser: () => {
     return client.get('/auth/me');
   },

@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
@@ -6,7 +8,7 @@ from app.utils.auth import get_password_hash, verify_password, create_access_tok
 from app.utils.loyalty import SIGNUP_BONUS_POINTS, REFERRAL_REFEREE_BONUS_POINTS
 from app.utils.referral import generate_referral_code
 from app.schemas import LoginRequest
-from app.utils.firebase_auth import FirebaseTokenError, verify_phone_id_token, phone_digits
+from app.utils.firebase_auth import FirebaseTokenError, verify_phone_id_token, verify_google_id_token, phone_digits
 import secrets
 
 router = APIRouter()
@@ -77,6 +79,61 @@ def phone_register(payload: schemas.PhoneRegisterRequest, db: Session = Depends(
         referral_code=payload.referral_code,
     )
     return _token_response(register(new_user, db))
+
+
+@router.post("/auth/google/login", response_model=schemas.GoogleLoginResponse)
+def google_login(payload: schemas.GoogleTokenRequest, db: Session = Depends(get_db)):
+    """"Continue with Google" one-tap login/signup, matching Myntra/Nykaa/
+    Ajio's social login next to password and mobile-OTP. Unlike phone OTP,
+    Google already hands us a verified email and name, so a first-time
+    sign-in creates the account immediately - no separate "tell us your
+    name" step."""
+    try:
+        claims = verify_google_id_token(payload.id_token)
+    except FirebaseTokenError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+
+    google_sub = claims["sub"]
+    email = claims["email"].strip().lower()
+
+    db_user = db.query(models.User).filter(models.User.google_sub == google_sub).first()
+    if not db_user:
+        # First Google sign-in for someone who already has a password
+        # account under this email - link it instead of making a duplicate.
+        db_user = db.query(models.User).filter(models.User.email == email).first()
+        if db_user and not db_user.google_sub:
+            db_user.google_sub = google_sub
+            db.commit()
+
+    if db_user:
+        return {"new_user": False, **_token_response(db_user)}
+
+    base_username = re.sub(r"[^a-z0-9]", "", email.split("@")[0].lower())[:40] or "shopper"
+    username = base_username
+    suffix = 0
+    while db.query(models.User).filter(models.User.username == username).first():
+        suffix += 1
+        username = f"{base_username}{suffix}"
+
+    name = (claims.get("name") or "").strip()
+    first_name, _, last_name = name.partition(" ")
+    first_name = first_name or email.split("@")[0]
+
+    new_user = register(
+        schemas.UserCreate(
+            username=username,
+            email=email,
+            password=secrets.token_urlsafe(24),
+            first_name=first_name,
+            last_name=last_name or None,
+            referral_code=payload.referral_code,
+        ),
+        db,
+    )
+    new_user.google_sub = google_sub
+    db.commit()
+    db.refresh(new_user)
+    return {"new_user": True, **_token_response(new_user)}
 
 
 @router.post("/auth/register", response_model=schemas.UserResponse)
