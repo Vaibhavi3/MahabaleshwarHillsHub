@@ -34,17 +34,18 @@ def _certs() -> dict:
     return _cache["certs"]
 
 
-def verify_phone_id_token(id_token: str) -> str:
-    """Return the verified E.164 phone number (e.g. +919876543210)."""
+def _decode(id_token: str) -> dict:
+    """Verify a Firebase ID token's signature, audience, issuer and expiry,
+    shared by every Firebase sign-in method (phone OTP, Google, ...)."""
     pid = project_id()
     if not pid:
-        raise FirebaseTokenError("Phone login is not configured on the server")
+        raise FirebaseTokenError("Login is not configured on the server")
     try:
         kid = jwt.get_unverified_header(id_token).get("kid")
         cert = _certs().get(kid)
         if not cert:
             raise FirebaseTokenError("Unknown signing key")
-        claims = jwt.decode(
+        return jwt.decode(
             id_token,
             cert,
             algorithms=["RS256"],
@@ -57,10 +58,27 @@ def verify_phone_id_token(id_token: str) -> str:
     except Exception as exc:  # jose raises several error types for bad/expired tokens
         raise FirebaseTokenError("Invalid or expired verification") from exc
 
+
+def verify_phone_id_token(id_token: str) -> str:
+    """Return the verified E.164 phone number (e.g. +919876543210)."""
+    claims = _decode(id_token)
     phone = claims.get("phone_number")
     if not claims.get("sub") or not phone:
         raise FirebaseTokenError("Token has no verified phone number")
     return phone
+
+
+def verify_google_id_token(id_token: str) -> dict:
+    """Return the verified Google account claims: `sub` (Google's stable
+    account id), `email` and `name`. Firebase only sets `email_verified`
+    for a Google sign-in once Google itself has confirmed the shopper owns
+    that address, so this is enough to trust the email without a separate
+    verification email from us."""
+    claims = _decode(id_token)
+    email = claims.get("email")
+    if not claims.get("sub") or not email or not claims.get("email_verified"):
+        raise FirebaseTokenError("Token has no verified Google email")
+    return {"sub": claims["sub"], "email": email, "name": claims.get("name")}
 
 
 def phone_digits(phone: str) -> str:

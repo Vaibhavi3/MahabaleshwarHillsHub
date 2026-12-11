@@ -571,6 +571,16 @@ class PhoneVerifyResponse(BaseModel):
     token_type: Optional[str] = None
     user: Optional[UserResponse] = None
 
+class GoogleTokenRequest(BaseModel):
+    id_token: str = Field(..., min_length=20)
+    referral_code: Optional[str] = Field(None, max_length=20)
+
+class GoogleLoginResponse(BaseModel):
+    new_user: bool
+    access_token: str
+    token_type: str
+    user: UserResponse
+
 class CRMLeadCreate(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=80)
     last_name: Optional[str] = Field(None, max_length=80)
