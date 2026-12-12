@@ -32,7 +32,14 @@ const ReturnRequestStatus = ({ request, orderId }) => (
     {request.status === 'completed' && request.request_type === 'return' && (
       request.refund_status === 'refunded' ? (
         <span className="text-xs text-emerald-700 font-semibold">
-          ₹{request.refund_amount.toFixed(0)} refunded to your original payment method
+          {request.store_credit_code ? (
+            <>
+              ₹{request.refund_amount.toFixed(0)} refunded as instant store credit - code{' '}
+              {request.store_credit_code}
+            </>
+          ) : (
+            <>₹{request.refund_amount.toFixed(0)} refunded to your original payment method</>
+          )}
         </span>
       ) : request.refund_status === 'failed' ? (
         <span className="text-xs text-muted">
@@ -43,6 +50,11 @@ const ReturnRequestStatus = ({ request, orderId }) => (
         </span>
       ) : null
     )}
+    {['requested', 'approved', 'picked_up'].includes(request.status) &&
+      request.request_type === 'return' &&
+      request.refund_preference === 'store_credit' && (
+        <span className="text-xs text-muted">Will refund as instant store credit once approved</span>
+      )}
     {request.status === 'rejected' && (
       <span className="text-xs text-muted">
         Questions?{' '}

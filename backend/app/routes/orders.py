@@ -6,7 +6,7 @@ from app.utils.auth import get_current_user, get_current_admin_user
 from app.routes.coupons import compute_discount
 from app.utils.multibuy import compute_multibuy_discount
 from app.utils.invoice import generate_invoice_pdf
-from app.utils.refunds import issue_refund
+from app.utils.refunds import issue_refund, issue_store_credit_refund
 from app.utils.loyalty import (
     earn_points_for_amount,
     max_redeemable_points,
@@ -304,9 +304,19 @@ def cancel_order(
     # Refund whatever was actually charged via Stripe/Razorpay - the
     # loyalty-point and gift-card amounts above are this store's own
     # ledgers and get restored directly, but real money only comes back
-    # through the gateway it was paid through.
+    # through the gateway it was paid through, unless the shopper chose
+    # instant store credit instead (matching Nykaa's refund-to-wallet
+    # choice - see app/utils/refunds.py).
     if order.payment_status == "completed":
-        issue_refund(db, order, order.total_amount, "order_cancelled")
+        if payload.refund_method == "store_credit":
+            result = issue_store_credit_refund(db, order, order.total_amount, "order_cancelled", current_user)
+            if result["amount_refunded"] > 0:
+                order.refund_method = "store_credit"
+                order.store_credit_code = result["gift_card_code"]
+        else:
+            issue_refund(db, order, order.total_amount, "order_cancelled")
+            order.refund_method = "original"
+        db.commit()
 
     db.refresh(order)
     return order
@@ -355,7 +365,12 @@ def cancel_order_item(
     if not remaining_active:
         # Cancelling this item would cancel the whole order - just do that,
         # so points/gift card/order status get the full treatment below.
-        return cancel_order(order_id, schemas.OrderCancelRequest(reason=reason), db, current_user)
+        return cancel_order(
+            order_id,
+            schemas.OrderCancelRequest(reason=reason, refund_method=payload.refund_method),
+            db,
+            current_user,
+        )
 
     product = db.query(models.Product).filter(models.Product.id == item.product_id).first()
     if product:
@@ -377,13 +392,24 @@ def cancel_order_item(
     # Refund just this item's own paid price - same "refund what was
     # actually charged" rule as whole-order cancellation, just scoped to
     # one line, and capped to whatever hasn't already been refunded.
+    # Same store-credit choice as whole-order cancellation.
     if order.payment_status == "completed":
-        result = issue_refund(db, order, item.price * item.quantity, "item_cancelled")
-        item.refund_amount = result["amount_refunded"]
-        item.refund_status = (
-            "refunded" if result["amount_refunded"] > 0
-            else ("failed" if result["status"] == "failed" else "none")
-        )
+        if payload.refund_method == "store_credit":
+            result = issue_store_credit_refund(db, order, item.price * item.quantity, "item_cancelled", current_user)
+            item.refund_amount = result["amount_refunded"]
+            item.refund_status = "refunded" if result["amount_refunded"] > 0 else "none"
+            if result["amount_refunded"] > 0:
+                item.refund_method = "store_credit"
+                item.store_credit_code = result["gift_card_code"]
+        else:
+            result = issue_refund(db, order, item.price * item.quantity, "item_cancelled")
+            item.refund_amount = result["amount_refunded"]
+            item.refund_status = (
+                "refunded" if result["amount_refunded"] > 0
+                else ("failed" if result["status"] == "failed" else "none")
+            )
+            if result["amount_refunded"] > 0:
+                item.refund_method = "original"
         db.commit()
 
     db.refresh(order)

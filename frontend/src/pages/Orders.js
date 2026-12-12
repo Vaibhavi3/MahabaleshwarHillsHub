@@ -173,14 +173,20 @@ const Orders = () => {
     setReviewTarget(null);
   };
 
-  const handleCancelConfirm = async (reason) => {
+  const handleCancelConfirm = async (reason, refundMethod) => {
     const { order, item } = cancelTarget;
     try {
       const response = item
-        ? await api.cancelOrderItem(order.id, item.id, reason)
-        : await api.cancelOrder(order.id, reason);
+        ? await api.cancelOrderItem(order.id, item.id, reason, refundMethod)
+        : await api.cancelOrder(order.id, reason, refundMethod);
       setOrders((prev) => prev.map((o) => (o.id === response.data.id ? response.data : o)));
-      toast.success(item ? 'Item cancelled' : 'Order cancelled');
+      toast.success(
+        refundMethod === 'store_credit' && order.payment_status === 'completed'
+          ? `${item ? 'Item' : 'Order'} cancelled - your store credit is ready to use`
+          : item
+          ? 'Item cancelled'
+          : 'Order cancelled'
+      );
       setCancelTarget(null);
     } catch (error) {
       toast.error(error.response?.data?.detail || `Could not cancel this ${item ? 'item' : 'order'}`);
@@ -301,7 +307,10 @@ const Orders = () => {
                         {item.refund_status === 'refunded' && item.refund_amount > 0 && (
                           <span className="text-emerald-700 font-semibold">
                             {' '}
-                            · ₹{item.refund_amount.toFixed(0)} refunded
+                            · ₹{item.refund_amount.toFixed(0)}{' '}
+                            {item.refund_method === 'store_credit'
+                              ? `refunded as store credit (code ${item.store_credit_code})`
+                              : 'refunded'}
                           </span>
                         )}
                       </p>
@@ -358,7 +367,17 @@ const Orders = () => {
             </div>
             {order.refunded_amount > 0 && (
               <p className="text-xs text-emerald-700 font-semibold mt-2">
-                ₹{order.refunded_amount.toFixed(0)} refunded to your original payment method
+                {order.refund_method === 'store_credit' ? (
+                  <>
+                    ₹{order.refunded_amount.toFixed(0)} refunded as instant store credit - code{' '}
+                    {order.store_credit_code} is ready to use, see{' '}
+                    <Link to="/gift-cards" className="underline">
+                      Gift Cards
+                    </Link>
+                  </>
+                ) : (
+                  `₹${order.refunded_amount.toFixed(0)} refunded to your original payment method`
+                )}
               </p>
             )}
             {order.payment_status === 'refund_failed' && (

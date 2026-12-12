@@ -156,6 +156,12 @@ class Order(Base):
     gift_card_amount = Column(Float, default=0, nullable=False, server_default="0")
     is_gift = Column(Boolean, default=False, nullable=False, server_default="false")
     gift_message = Column(String(300))
+    # How this order's cancellation refund was actually paid out - "original"
+    # (back through Stripe/Razorpay) or "store_credit" (an instant Gift
+    # Card, matching Nykaa's "opt to get the refund amount into Wallet"
+    # choice). Null until a refund has actually been issued.
+    refund_method = Column(String(20))
+    store_credit_code = Column(String(20))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -203,6 +209,10 @@ class OrderItem(Base):
     cancelled_at = Column(DateTime(timezone=True))
     refund_amount = Column(Float, default=0, nullable=False, server_default="0")
     refund_status = Column(String(20), default="none", nullable=False, server_default="none")
+    # Same "original" vs "store_credit" distinction as Order.refund_method,
+    # just scoped to a single cancelled line item.
+    refund_method = Column(String(20))
+    store_credit_code = Column(String(20))
 
     order = relationship("Order", back_populates="items")
     product = relationship("Product", back_populates="order_items")
@@ -336,10 +346,20 @@ class GiftCard(Base):
     recipient_email = Column(String(150), nullable=False)
     sender_name = Column(String(100))
     message = Column(Text)
+    # Set only for a card this store issued itself as an instant refund
+    # (see app/utils/refunds.py issue_store_credit_refund) rather than one
+    # a shopper bought for someone - lets "My Gift Cards" explain where it
+    # came from instead of looking like an unexplained balance.
+    source_order_id = Column(Integer, ForeignKey("orders.id"), nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     activated_at = Column(DateTime(timezone=True))
 
     purchaser = relationship("User")
+    source_order = relationship("Order", foreign_keys=[source_order_id])
+
+    @property
+    def source_order_number(self):
+        return self.source_order.order_number if self.source_order else None
 
 
 class Payment(Base):
@@ -484,6 +504,13 @@ class ReturnRequest(Base):
     # stock rather than return money. refund_status is "none" | "refunded" | "failed".
     refund_amount = Column(Float, default=0, nullable=False, server_default="0")
     refund_status = Column(String(20), default="none", nullable=False, server_default="none")
+    # The shopper's choice, made at request time, between a refund to their
+    # original payment method (the default) and instant store credit -
+    # matching Nykaa's "opt to get the refund amount into Wallet" choice.
+    # Only acted on for request_type == "return"; an admin honours it when
+    # they mark the request completed (see return_requests.py).
+    refund_preference = Column(String(20), default="original", nullable=False, server_default="original")
+    store_credit_code = Column(String(20))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

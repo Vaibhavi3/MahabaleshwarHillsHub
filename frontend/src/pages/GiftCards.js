@@ -109,13 +109,25 @@ const GiftCardRow = ({ card }) => {
     }
   };
 
+  const dateLabel = new Date(card.created_at).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
   return (
     <div className="flex items-center justify-between border border-gray-200 rounded-lg px-4 py-3 gap-4">
       <div className="min-w-0">
         <p className="font-mono font-bold text-ink tracking-wide text-sm">{card.code}</p>
-        <p className="text-xs text-muted truncate">
-          For {card.recipient_name} &middot; {new Date(card.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-        </p>
+        {card.source_order_number ? (
+          <p className="text-xs text-muted truncate">
+            Instant refund for order {card.source_order_number} &middot; {dateLabel}
+          </p>
+        ) : (
+          <p className="text-xs text-muted truncate">
+            For {card.recipient_name} &middot; {dateLabel}
+          </p>
+        )}
       </div>
       <div className="text-right shrink-0">
         <p className="font-bold text-ink">₹{card.balance.toFixed(0)}</p>
@@ -334,11 +346,14 @@ const GiftCards = () => {
 
       {user && (
         <>
-          <h2 className="text-lg font-bold text-ink mb-4">Gift Cards You've Sent</h2>
+          <h2 className="text-lg font-bold text-ink mb-4">Your Gift Cards</h2>
           {loadingCards ? (
             <p className="text-sm text-muted">Loading...</p>
           ) : myCards.length === 0 ? (
-            <p className="text-sm text-muted">You haven't sent a gift card yet.</p>
+            <p className="text-sm text-muted">
+              You don't have any gift cards yet - cards you send, and any instant store credit from a
+              cancellation or return, will show up here.
+            </p>
           ) : (
             <div className="space-y-2">
               {myCards.map((card) => (
