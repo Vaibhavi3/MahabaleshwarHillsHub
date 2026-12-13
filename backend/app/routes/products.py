@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
@@ -17,6 +17,7 @@ router = APIRouter()
 
 @router.get("/products", response_model=list[schemas.ProductResponse])
 def get_products(
+    response: Response,
     db: Session = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=500),
@@ -34,6 +35,11 @@ def get_products(
     if group:
         query = query.filter(models.Product.id.in_(_first_variant_ids(db, category, subcategory)))
 
+    # Short, public cache: the catalog barely changes minute to minute, and
+    # this is the single most-requested endpoint on every page load - a
+    # 30s cache means repeat navigations within that window are served
+    # from the browser instead of round-tripping to a possibly cold backend.
+    response.headers["Cache-Control"] = "public, max-age=30"
     return query.order_by(models.Product.id).offset(skip).limit(limit).all()
 
 
@@ -49,6 +55,7 @@ def _first_variant_ids(db: Session, category=None, subcategory=None):
 
 @router.get("/products/bestsellers", response_model=list[schemas.ProductResponse])
 def get_bestsellers(
+    response: Response,
     db: Session = Depends(get_db),
     limit: int = Query(8, ge=1, le=50),
     category: str = Query(None),
@@ -77,6 +84,7 @@ def get_bestsellers(
         return (-(sold_by_family.get(family_key, 0)), -(product.rating or 0))
 
     candidates.sort(key=sort_key)
+    response.headers["Cache-Control"] = "public, max-age=30"
     return candidates[:limit]
 
 
@@ -105,12 +113,14 @@ def get_product_popularity(product_id: int, db: Session = Depends(get_db)):
 
 @router.get("/products/count")
 def get_products_count(
+    response: Response,
     db: Session = Depends(get_db),
     category: str = Query(None),
     subcategory: str = Query(None),
     group: bool = Query(False),
 ):
     """Get the total product count, optionally filtered by category/subcategory"""
+    response.headers["Cache-Control"] = "public, max-age=30"
     query = db.query(func.count(models.Product.id))
     if category:
         query = query.filter(models.Product.category == category)

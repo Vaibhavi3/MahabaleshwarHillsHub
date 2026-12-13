@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import api from './api/axiosConfig';
@@ -10,26 +10,38 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import SupportChatWidget from './components/SupportChatWidget';
+// Home is the landing page almost every visit starts on, so it stays in
+// the main bundle. Everything else is split into its own chunk and only
+// downloaded once a shopper actually navigates there - the homepage (and
+// its product grid) no longer has to wait on the admin dashboard's or
+// CRM's code to finish downloading and parsing first.
 import Home from './pages/Home';
-import Products from './pages/Products';
-import ProductDetail from './pages/ProductDetail';
-import CollectionDetail from './pages/CollectionDetail';
-import Cart from './pages/Cart';
-import Wishlist from './pages/Wishlist';
-import SharedWishlist from './pages/SharedWishlist';
-import Checkout from './pages/Checkout';
-import Orders from './pages/Orders';
-import Account from './pages/Account';
-import Addresses from './pages/Addresses';
-import Rewards from './pages/Rewards';
-import GiftCards from './pages/GiftCards';
-import Help from './pages/Help';
-import TrackOrder from './pages/TrackOrder';
-import Auth from './pages/Auth';
-import AdminDashboard from './pages/AdminDashboard';
-import CRM from './pages/CRM';
-import NotFound from './pages/NotFound';
 import ProtectedRoute from './components/ProtectedRoute';
+
+const Products = lazy(() => import('./pages/Products'));
+const ProductDetail = lazy(() => import('./pages/ProductDetail'));
+const CollectionDetail = lazy(() => import('./pages/CollectionDetail'));
+const Cart = lazy(() => import('./pages/Cart'));
+const Wishlist = lazy(() => import('./pages/Wishlist'));
+const SharedWishlist = lazy(() => import('./pages/SharedWishlist'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const Orders = lazy(() => import('./pages/Orders'));
+const Account = lazy(() => import('./pages/Account'));
+const Addresses = lazy(() => import('./pages/Addresses'));
+const Rewards = lazy(() => import('./pages/Rewards'));
+const GiftCards = lazy(() => import('./pages/GiftCards'));
+const Help = lazy(() => import('./pages/Help'));
+const TrackOrder = lazy(() => import('./pages/TrackOrder'));
+const Auth = lazy(() => import('./pages/Auth'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const CRM = lazy(() => import('./pages/CRM'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+
+const RouteFallback = () => (
+  <div className="flex justify-center py-24">
+    <div className="w-8 h-8 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 function App() {
   const dispatch = useDispatch();
@@ -85,6 +97,7 @@ function App() {
     <div className="flex flex-col min-h-screen">
       <Header />
       <main className="flex-grow">
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/products" element={<Products />} />
@@ -155,6 +168,7 @@ function App() {
           />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
       <Footer />
       <CartDrawer />
