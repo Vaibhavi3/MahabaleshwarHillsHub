@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FiSearch, FiPackage } from 'react-icons/fi';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from '../components/ProductImage';
 import OrderTimeline from '../components/OrderTimeline';
 
 const STATUS_COLORS = {
@@ -128,8 +129,8 @@ const TrackOrder = () => {
             {order.items.map((item, i) => (
               <div key={i} className="flex items-center gap-3 py-3">
                 {item.product_image && (
-                  <img
-                    src={getImageUrl(item.product_image)}
+                  <ProductImage
+                    src={item.product_image}
                     alt={item.product_name}
                     className="w-14 h-14 object-contain rounded bg-surface shrink-0"
                   />

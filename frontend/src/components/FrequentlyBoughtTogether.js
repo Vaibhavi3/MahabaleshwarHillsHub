@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { getImageUrl } from '../api/axiosConfig';
+import ProductImage from './ProductImage';
 import { addToCart } from '../features/cartSlice';
 import { openCartDrawer } from '../features/uiSlice';
 import { requireAuth } from '../utils/requireAuth';
@@ -77,11 +77,12 @@ const FrequentlyBoughtTogether = ({ baseProduct, items }) => {
                     selectedIds.has(p.id) ? 'border-brand' : 'border-gray-200 opacity-50'
                   }`}
                 >
-                  <img
-                    src={getImageUrl(p.image_url) || 'https://via.placeholder.com/80'}
+                  <ProductImage
+                    src={p.image_url}
                     alt={p.name}
                     loading="lazy"
                     decoding="async"
+                    placeholder="https://via.placeholder.com/80"
                     className="max-w-full max-h-full object-contain"
                   />
                 </div>

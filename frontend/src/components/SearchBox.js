@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from './ProductImage';
 import { FiSearch, FiClock, FiTrendingUp, FiX } from 'react-icons/fi';
 
 const RECENT_SEARCHES_KEY = 'mhh_recent_searches';
@@ -240,11 +241,12 @@ const SearchBox = ({ className }) => {
                   onClick={() => handleSelect(product.id)}
                   className="flex items-center gap-3 w-full text-left px-4 py-2 hover:bg-surface"
                 >
-                  <img
-                    src={getImageUrl(product.image_url) || 'https://via.placeholder.com/40'}
+                  <ProductImage
+                    src={product.image_url}
                     alt={product.name}
                     loading="lazy"
                     decoding="async"
+                    placeholder="https://via.placeholder.com/40"
                     className="w-10 h-10 object-contain bg-surface rounded shrink-0"
                   />
                   <span className="flex-1 min-w-0">
