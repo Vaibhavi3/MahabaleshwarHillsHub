@@ -3,6 +3,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
 from app.database import engine, Base
 from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, pincode
 import logging
@@ -31,10 +32,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+class StaticExemptGZipMiddleware(GZipMiddleware):
+    """Starlette's GZipMiddleware wraps the whole app, /static included -
+    it was re-gzipping already-compressed product JPEGs (no size benefit,
+    pure CPU waste), and testing this change found that the resulting
+    `Content-Encoding: gzip` on an image response gets the request
+    rejected outright by Chrome's cross-origin response blocking (ORB)
+    for the Vercel-frontend/Render-backend cross-origin image requests
+    this site makes on every single page. That silent, intermittent
+    image failure - not just file size - is a real contributor to the
+    "products load very late" complaint. JSON API responses are
+    unaffected; this only skips compression for /static/*."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/static/"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
 # Product list/JSON payloads compress well (plain text) - this cuts transfer
 # time noticeably on the slower mobile connections most of this store's
 # customers browse on.
-app.add_middleware(GZipMiddleware, minimum_size=500)
+app.add_middleware(StaticExemptGZipMiddleware, minimum_size=500)
 
 
 @app.middleware("http")

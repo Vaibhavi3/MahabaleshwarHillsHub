@@ -164,6 +164,19 @@ const Products = () => {
     return counts;
   }, [allProducts]);
 
+  // Every colour variant of each product family, from the same catalogue
+  // page already fetched above (no extra requests) - lets ProductCard
+  // show in-grid colour swatches, inspired by Myntra/Ajio/Nykaa.
+  const variantsByFamily = useMemo(() => {
+    const map = {};
+    allProducts.forEach((p) => {
+      const key = p.parent_sku || `id-${p.id}`;
+      (map[key] = map[key] || []).push(p);
+    });
+    Object.values(map).forEach((arr) => arr.sort((a, b) => a.id - b.id));
+    return map;
+  }, [allProducts]);
+
   const clearFilters = () => {
     setSelectedPriceBuckets([]);
     setSelectedColors([]);
@@ -364,7 +377,12 @@ const Products = () => {
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8 items-start">
               {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} colourCount={colourCounts[product.parent_sku] || 0} />
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  colourCount={colourCounts[product.parent_sku] || 0}
+                  variants={variantsByFamily[product.parent_sku || `id-${product.id}`] || []}
+                />
               ))}
             </div>
           )}
