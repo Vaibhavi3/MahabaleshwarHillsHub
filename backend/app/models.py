@@ -26,6 +26,10 @@ class User(Base):
     referral_code = Column(String(20), unique=True, index=True)
     wishlist_share_token = Column(String(64), unique=True, index=True, nullable=True)
     stripe_customer_id = Column(String(255), nullable=True)
+    # Google's stable account id (the Firebase ID token's `sub` claim) for
+    # shoppers who use "Continue with Google" - lets a login be matched back
+    # to the right account even if the Google email address ever changes.
+    google_sub = Column(String(128), unique=True, index=True, nullable=True)
     # Set when the shopper finishes the Style Finder quiz (see
     # app/utils/style_finder.py) and picks a vibe rather than "surprise
     # me" - used only to label a "More In Your Style" rail on the
