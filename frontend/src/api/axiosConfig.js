@@ -261,6 +261,9 @@ export const api = {
   getActiveCoupons: () => {
     return client.get('/coupons/active');
   },
+  getFeaturedCoupon: () => {
+    return client.get('/coupons/featured');
+  },
   getCoupons: () => {
     return client.get('/coupons');
   },
