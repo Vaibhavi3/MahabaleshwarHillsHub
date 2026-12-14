@@ -71,6 +71,8 @@ const ProductCard = ({ product, colourCount = 0 }) => {
         <img
           src={getImageUrl(product.image_url) || 'https://via.placeholder.com/300x400'}
           alt={product.name}
+          loading="lazy"
+          decoding="async"
           className="w-full h-auto block transition-transform duration-300 group-hover:scale-105"
         />
         <button

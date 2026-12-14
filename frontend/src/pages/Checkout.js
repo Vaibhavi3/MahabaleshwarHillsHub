@@ -9,6 +9,9 @@ import { FiTruck, FiShield, FiCheck, FiAward, FiGift, FiX, FiPackage, FiCreditCa
 import toast from 'react-hot-toast';
 import AddressBook from '../components/AddressBook';
 import { computeMultibuyDiscount } from '../utils/multibuy';
+import { loadScript } from '../utils/loadScript';
+
+const RAZORPAY_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
 
 const CHECKOUT_STEPS = [
   { key: 'address', label: 'Shipping' },
@@ -195,9 +198,16 @@ const StripeCheckoutForm = ({ order, onSuccess, savedCards, onCardRemoved }) => 
 const RazorpayButton = ({ order, onSuccess }) => {
   const [processing, setProcessing] = useState(false);
 
+  // Fetched only once this button actually mounts (i.e. once the shopper
+  // reaches checkout and picks Razorpay), not on every page of the site.
+  useEffect(() => {
+    loadScript(RAZORPAY_SCRIPT_SRC).catch(() => {});
+  }, []);
+
   const handlePay = async () => {
     setProcessing(true);
     try {
+      await loadScript(RAZORPAY_SCRIPT_SRC);
       const { data } = await api.createRazorpayOrder(order.id);
       await new Promise((resolve, reject) => {
         const rzp = new window.Razorpay({
