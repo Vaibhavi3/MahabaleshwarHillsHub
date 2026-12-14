@@ -17,22 +17,29 @@ const CANCEL_REASONS = [
  * Also doubles as the "cancel just this item" flow when an `item` is
  * passed - same reasons, same confirmation, just scoped to one line and
  * its own paid amount instead of the whole order.
+ *
+ * When something was actually paid, also offers Nykaa's "opt to get the
+ * refund amount into Wallet" choice: refund to the original payment
+ * method (the usual bank/card timeline) or an instant store credit Gift
+ * Card, usable right away on the next order.
  */
 const CancelOrderModal = ({ order, item, onClose, onConfirm }) => {
   const [reason, setReason] = useState('');
+  const [refundMethod, setRefundMethod] = useState('original');
   const [submitting, setSubmitting] = useState(false);
 
   const handleConfirm = async () => {
     if (!reason) return;
     setSubmitting(true);
     try {
-      await onConfirm(reason);
+      await onConfirm(reason, refundMethod);
     } finally {
       setSubmitting(false);
     }
   };
 
   const amount = item ? item.price * item.quantity : order.total_amount;
+  const wasPaid = order.payment_status === 'completed';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
@@ -59,11 +66,55 @@ const CancelOrderModal = ({ order, item, onClose, onConfirm }) => {
           )}{' '}
           Help us improve by telling us why.
         </p>
-        {order.payment_status === 'completed' && (
-          <p className="text-sm text-muted mb-4 bg-brand-light/20 border border-brand-light rounded-lg px-3 py-2">
-            You&rsquo;ve already paid ₹{amount.toFixed(2)} for {item ? 'this item' : 'this order'} - cancelling
-            refunds it to your original payment method automatically.
-          </p>
+        {wasPaid && (
+          <>
+            <p className="text-sm text-muted mb-3">
+              You&rsquo;ve already paid ₹{amount.toFixed(2)} for {item ? 'this item' : 'this order'}. How would you
+              like it refunded?
+            </p>
+            <div className="space-y-2 mb-4">
+              <label
+                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2.5 ${
+                  refundMethod === 'original' ? 'border-brand bg-brand/5' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="refund-method"
+                  value="original"
+                  checked={refundMethod === 'original'}
+                  onChange={() => setRefundMethod('original')}
+                  className="accent-brand w-4 h-4 mt-0.5"
+                />
+                <span className="text-ink">
+                  <span className="font-semibold">Original payment method</span>
+                  <br />
+                  <span className="text-muted text-xs">Follows your bank/card issuer's usual refund timeline.</span>
+                </span>
+              </label>
+              <label
+                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2.5 ${
+                  refundMethod === 'store_credit' ? 'border-brand bg-brand/5' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="refund-method"
+                  value="store_credit"
+                  checked={refundMethod === 'store_credit'}
+                  onChange={() => setRefundMethod('store_credit')}
+                  className="accent-brand w-4 h-4 mt-0.5"
+                />
+                <span className="text-ink">
+                  <span className="font-semibold">Instant store credit</span>
+                  <br />
+                  <span className="text-muted text-xs">
+                    Issued immediately as a Gift Card - use it on your next order right away.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </>
         )}
         <div className="space-y-2 mb-6">
           {CANCEL_REASONS.map((r) => (

@@ -619,7 +619,10 @@ const AdminDashboard = () => {
                 </div>
                 {order.refunded_amount > 0 && (
                   <p className="text-xs text-emerald-700 font-semibold mt-1">
-                    ₹{order.refunded_amount.toFixed(2)} refunded via {order.payment_method}
+                    ₹{order.refunded_amount.toFixed(2)} refunded{' '}
+                    {order.refund_method === 'store_credit'
+                      ? `as store credit (code ${order.store_credit_code})`
+                      : `via ${order.payment_method}`}
                   </p>
                 )}
                 {order.payment_status === 'refund_failed' && (
@@ -668,8 +671,14 @@ const AdminDashboard = () => {
                 {r.request_type === 'exchange' && (
                   <p className="text-sm text-gray-600">Exchange for: {r.exchange_product_name}</p>
                 )}
+                {r.request_type === 'return' && r.status !== 'completed' && r.refund_preference === 'store_credit' && (
+                  <p className="text-sm text-gray-500">Customer asked for: instant store credit on refund</p>
+                )}
                 {r.request_type === 'return' && r.refund_status === 'refunded' && (
-                  <p className="text-sm text-emerald-700 font-semibold">₹{r.refund_amount.toFixed(2)} refunded</p>
+                  <p className="text-sm text-emerald-700 font-semibold">
+                    ₹{r.refund_amount.toFixed(2)} refunded{' '}
+                    {r.store_credit_code ? `as store credit (code ${r.store_credit_code})` : ''}
+                  </p>
                 )}
                 {r.request_type === 'return' && r.refund_status === 'failed' && (
                   <p className="text-sm text-red-600 font-semibold">

@@ -198,6 +198,8 @@ class OrderItemResponse(OrderItemCreate):
     cancellation_reason: Optional[str] = None
     refund_amount: float = 0
     refund_status: str = "none"
+    refund_method: Optional[str] = None
+    store_credit_code: Optional[str] = None
     # Whether the current user has already reviewed this item's product -
     # computed per-request from the reviews table, never stored. Drives the
     # "Rate & Review" CTA on the order history page.
@@ -209,6 +211,7 @@ class OrderItemResponse(OrderItemCreate):
 
 class OrderItemCancelRequest(BaseModel):
     reason: str
+    refund_method: str = Field("original", pattern="^(original|store_credit)$")
 
 
 class ProductPopularityResponse(BaseModel):
@@ -237,6 +240,7 @@ class OrderUpdate(BaseModel):
 
 class OrderCancelRequest(BaseModel):
     reason: str
+    refund_method: str = Field("original", pattern="^(original|store_credit)$")
 
 class OrderStatusHistoryResponse(BaseModel):
     id: int
@@ -268,6 +272,8 @@ class OrderResponse(BaseModel):
     is_gift: bool = False
     gift_message: Optional[str] = None
     refunded_amount: float = 0
+    refund_method: Optional[str] = None
+    store_credit_code: Optional[str] = None
     items: List[OrderItemResponse] = []
     status_history: List[OrderStatusHistoryResponse] = []
     created_at: datetime
@@ -634,6 +640,7 @@ class ReturnRequestCreate(BaseModel):
     reason: str = Field(..., min_length=1, max_length=255)
     comment: Optional[str] = None
     exchange_product_id: Optional[int] = None
+    refund_preference: str = Field("original", pattern="^(original|store_credit)$")
 
 class ReturnRequestStatusUpdate(BaseModel):
     status: str = Field(..., pattern="^(requested|approved|rejected|picked_up|completed)$")
@@ -655,6 +662,8 @@ class ReturnRequestResponse(BaseModel):
     status: str
     refund_amount: float = 0
     refund_status: str = "none"
+    refund_preference: str = "original"
+    store_credit_code: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -779,6 +788,8 @@ class GiftCardResponse(BaseModel):
     recipient_email: str
     sender_name: Optional[str] = None
     message: Optional[str] = None
+    source_order_id: Optional[int] = None
+    source_order_number: Optional[str] = None
     created_at: datetime
 
     class Config:

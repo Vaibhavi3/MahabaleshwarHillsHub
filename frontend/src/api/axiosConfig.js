@@ -169,11 +169,11 @@ export const api = {
   updateOrder: (id, orderUpdate) => {
     return client.put(`/orders/${id}`, orderUpdate);
   },
-  cancelOrder: (id, reason) => {
-    return client.post(`/orders/${id}/cancel`, { reason });
+  cancelOrder: (id, reason, refundMethod = 'original') => {
+    return client.post(`/orders/${id}/cancel`, { reason, refund_method: refundMethod });
   },
-  cancelOrderItem: (orderId, itemId, reason) => {
-    return client.post(`/orders/${orderId}/items/${itemId}/cancel`, { reason });
+  cancelOrderItem: (orderId, itemId, reason, refundMethod = 'original') => {
+    return client.post(`/orders/${orderId}/items/${itemId}/cancel`, { reason, refund_method: refundMethod });
   },
   getAllOrders: (skip = 0, limit = 100) => {
     return client.get('/orders/admin/all', { params: { skip, limit } });
