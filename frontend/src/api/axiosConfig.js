@@ -100,6 +100,9 @@ export const api = {
   getCompleteTheLook: (id, limit = 6) => {
     return client.get(`/products/${id}/complete-the-look`, { params: { limit } });
   },
+  compareProducts: (ids) => {
+    return client.get('/products/compare', { params: { ids: ids.join(',') } });
+  },
   createProduct: (product) => {
     return client.post('/products', product);
   },
