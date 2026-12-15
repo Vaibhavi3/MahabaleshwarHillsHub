@@ -162,6 +162,40 @@ def _dedupe_by_family(products):
     return result
 
 
+@router.get("/products/compare", response_model=list[schemas.ProductResponse])
+def compare_products(
+    ids: str = Query(..., description="Comma-separated product ids, 2-4 of them"),
+    db: Session = Depends(get_db),
+):
+    """Fetch several products for a side-by-side comparison table, inspired
+    by Flipkart's "Add to Compare" checkbox (confirmed on Flipkart's own
+    product pages - Myntra/Nykaa/Ajio don't appear to offer this). Always
+    re-fetches current price/stock/rating from the DB rather than trusting
+    whatever a shopper's browser cached when they added an item, so the
+    table can't show stale numbers.
+
+    Restricted to one category at a time, same as Flipkart - comparing a
+    sock to a bag isn't a meaningful table."""
+    try:
+        id_list = [int(part) for part in ids.split(",") if part.strip()]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ids must be a comma-separated list of integers")
+
+    id_list = list(dict.fromkeys(id_list))  # de-dupe, preserve order
+    if len(id_list) < 2 or len(id_list) > 4:
+        raise HTTPException(status_code=400, detail="Compare between 2 and 4 products at a time")
+
+    products_by_id = {
+        p.id: p for p in db.query(models.Product).filter(models.Product.id.in_(id_list)).all()
+    }
+    ordered = [products_by_id[pid] for pid in id_list if pid in products_by_id]
+    if len(ordered) < 2:
+        raise HTTPException(status_code=404, detail="Not enough of these products were found")
+    if len({p.category for p in ordered}) > 1:
+        raise HTTPException(status_code=400, detail="Can only compare products within the same category")
+    return ordered
+
+
 @router.get("/products/style-finder", response_model=schemas.StyleFinderResponse)
 def style_finder(
     db: Session = Depends(get_db),

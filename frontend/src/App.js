@@ -10,6 +10,7 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import SupportChatWidget from './components/SupportChatWidget';
+import CompareBar from './components/CompareBar';
 // Home is the landing page almost every visit starts on, so it stays in
 // the main bundle. Everything else is split into its own chunk and only
 // downloaded once a shopper actually navigates there - the homepage (and
@@ -22,6 +23,7 @@ const Products = lazy(() => import('./pages/Products'));
 const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const CollectionDetail = lazy(() => import('./pages/CollectionDetail'));
 const Cart = lazy(() => import('./pages/Cart'));
+const Compare = lazy(() => import('./pages/Compare'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const SharedWishlist = lazy(() => import('./pages/SharedWishlist'));
 const Checkout = lazy(() => import('./pages/Checkout'));
@@ -104,6 +106,7 @@ function App() {
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/collections/:slug" element={<CollectionDetail />} />
           <Route path="/cart" element={<Cart />} />
+          <Route path="/compare" element={<Compare />} />
           <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/wishlist/shared/:token" element={<SharedWishlist />} />
           <Route path="/gift-cards" element={<GiftCards />} />
@@ -173,6 +176,7 @@ function App() {
       <Footer />
       <CartDrawer />
       <SupportChatWidget />
+      <CompareBar />
     </div>
   );
 }
