@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/axiosConfig';
 import ProductCard from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
-import { FiFilter, FiX, FiChevronDown, FiSearch, FiPackage } from 'react-icons/fi';
+import { FiFilter, FiX, FiChevronDown, FiSearch, FiPackage, FiLoader } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { SOCK_SUBCATEGORIES } from '../constants/sockSubcategories';
 import FlashSaleBanner from '../components/FlashSaleBanner';
+
+const PAGE_SIZE = 24;
 
 const CATEGORY_LABELS = {
   socks: 'Home Socks',
@@ -33,7 +35,6 @@ const primaryColor = (colorStr) => (colorStr || '').split(/[,&/]/)[0].trim();
 
 const Products = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [allProducts, setAllProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || '');
   const [selectedSubcategory, setSelectedSubcategory] = useState(searchParams.get('subcategory') || '');
@@ -44,39 +45,148 @@ const Products = () => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchQuery = searchParams.get('q') || '';
 
+  // Search results: one full fetch, filtered/sorted in the browser - search
+  // result sets are small, so this doesn't carry the same payload cost the
+  // category/browse grid used to.
+  const [searchResults, setSearchResults] = useState([]);
+
+  // Browse mode (no search query): paginated, server-filtered/sorted, like
+  // Myntra/Nykaa/Ajio's catalogue grids - the page downloads one screen's
+  // worth of products at a time instead of the whole category.
+  const [browseItems, setBrowseItems] = useState([]);
+  const [browseTotal, setBrowseTotal] = useState(0);
+  const [colorFacets, setColorFacets] = useState([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   useEffect(() => {
     setSelectedCategory(searchParams.get('category') || '');
     setSelectedSubcategory(searchParams.get('subcategory') || '');
   }, [searchParams]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        let productsResponse;
-        if (searchQuery) {
-          productsResponse = await api.searchProducts(searchQuery);
-          // Log the search once it actually lands on a results page (not on
-          // every keystroke of the header's live-suggestion dropdown), so
-          // "Trending Searches" reflects real, submitted searches. Never
-          // lets a logging failure affect the results the shopper sees.
-          api.logSearchQuery(searchQuery).catch(() => {});
-        } else {
-          productsResponse = await api.getProducts(0, 500, selectedCategory || null, selectedSubcategory || null);
-        }
-        setAllProducts(productsResponse.data);
+    api
+      .getCategories()
+      .then((res) => setCategories(res.data.categories))
+      .catch(() => {});
+  }, []);
 
-        const categoriesResponse = await api.getCategories();
-        setCategories(categoriesResponse.data.categories);
-      } catch (error) {
-        toast.error('Failed to load products');
-      } finally {
-        setLoading(false);
-      }
+  // Search mode.
+  useEffect(() => {
+    if (!searchQuery) return;
+    let cancelled = false;
+    setLoading(true);
+    api
+      .searchProducts(searchQuery)
+      .then((res) => {
+        if (cancelled) return;
+        setSearchResults(res.data);
+        // Log the search once it actually lands on a results page (not on
+        // every keystroke of the header's live-suggestion dropdown), so
+        // "Trending Searches" reflects real, submitted searches. Never
+        // lets a logging failure affect the results the shopper sees.
+        api.logSearchQuery(searchQuery).catch(() => {});
+      })
+      .catch(() => {
+        if (!cancelled) toast.error('Failed to load products');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
+  }, [searchQuery]);
 
-    fetchData();
-  }, [selectedCategory, selectedSubcategory, searchQuery]);
+  // Browse mode: refetch page 1 whenever the active category/filters/sort
+  // change.
+  useEffect(() => {
+    if (searchQuery) return;
+    let cancelled = false;
+    setLoading(true);
+    setBrowseItems([]);
+    api
+      .browseProducts({
+        category: selectedCategory,
+        subcategory: selectedSubcategory,
+        priceBuckets: selectedPriceBuckets,
+        colors: selectedColors,
+        sort: sortBy,
+        skip: 0,
+        limit: PAGE_SIZE,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setBrowseItems(res.data.items);
+        setBrowseTotal(res.data.total);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error('Failed to load products');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchQuery, selectedCategory, selectedSubcategory, selectedPriceBuckets, selectedColors, sortBy]);
+
+  // Colour filter chips for the current category - fetched independently of
+  // the price/colour filters themselves, so picking one colour never makes
+  // the others disappear from the panel.
+  useEffect(() => {
+    if (searchQuery) return;
+    let cancelled = false;
+    api
+      .getProductFacets(selectedCategory, selectedSubcategory)
+      .then((res) => {
+        if (!cancelled) setColorFacets(res.data.colors);
+      })
+      .catch(() => {
+        if (!cancelled) setColorFacets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchQuery, selectedCategory, selectedSubcategory]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || browseItems.length >= browseTotal) return;
+    setLoadingMore(true);
+    try {
+      const res = await api.browseProducts({
+        category: selectedCategory,
+        subcategory: selectedSubcategory,
+        priceBuckets: selectedPriceBuckets,
+        colors: selectedColors,
+        sort: sortBy,
+        skip: browseItems.length,
+        limit: PAGE_SIZE,
+      });
+      setBrowseItems((prev) => [...prev, ...res.data.items]);
+      setBrowseTotal(res.data.total);
+    } catch (error) {
+      toast.error('Failed to load more products');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, browseItems.length, browseTotal, selectedCategory, selectedSubcategory, selectedPriceBuckets, selectedColors, sortBy]);
+
+  // Infinite scroll, like Myntra/Ajio's app feed: the next page loads once a
+  // sentinel below the grid comes near the viewport. The "Load More" button
+  // rendered next to that sentinel stays as a visible, accessible fallback.
+  const sentinelRef = useRef(null);
+  useEffect(() => {
+    if (searchQuery || !sentinelRef.current) return;
+    const node = sentinelRef.current;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) loadMore();
+      },
+      { rootMargin: '400px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [searchQuery, loadMore]);
 
   const handleCategoryChange = (slug) => {
     setSelectedCategory(slug);
@@ -106,17 +216,11 @@ const Products = () => {
     );
   };
 
-  const availableColors = useMemo(() => {
-    const set = new Set();
-    allProducts.forEach((p) => {
-      const c = primaryColor(p.color);
-      if (c) set.add(c);
-    });
-    return Array.from(set).sort();
-  }, [allProducts]);
-
-  const filteredProducts = useMemo(() => {
-    let list = [...allProducts];
+  // Search mode only: price/colour filter + sort + family-dedupe applied in
+  // the browser, over the one full search fetch (search result sets are
+  // small, so this doesn't carry the browse grid's payload problem).
+  const filteredSearchResults = useMemo(() => {
+    let list = [...searchResults];
 
     if (selectedPriceBuckets.length > 0) {
       const buckets = PRICE_BUCKETS.filter((b) => selectedPriceBuckets.includes(b.key));
@@ -144,9 +248,6 @@ const Products = () => {
         break;
     }
 
-    // One card per product family (parent SKU): the first variant that
-    // matches the active filters represents it, so a colour filter shows
-    // that colour's photo.
     const seen = new Set();
     return list.filter((p) => {
       const key = p.parent_sku || `id-${p.id}`;
@@ -154,15 +255,31 @@ const Products = () => {
       seen.add(key);
       return true;
     });
-  }, [allProducts, selectedPriceBuckets, selectedColors, sortBy]);
+  }, [searchResults, selectedPriceBuckets, selectedColors, sortBy]);
 
-  const colourCounts = useMemo(() => {
-    const counts = {};
-    allProducts.forEach((p) => {
-      if (p.parent_sku) counts[p.parent_sku] = (counts[p.parent_sku] || 0) + 1;
+  const displayedProducts = searchQuery ? filteredSearchResults : browseItems;
+  const itemsCount = searchQuery ? filteredSearchResults.length : browseTotal;
+  const hasMore = !searchQuery && browseItems.length < browseTotal;
+
+  // Colour filter chip options: real counts from the server in browse mode,
+  // a simple derived list (no counts) in search mode.
+  const colorOptions = useMemo(() => {
+    if (!searchQuery) return colorFacets;
+    const set = new Set();
+    searchResults.forEach((p) => {
+      const c = primaryColor(p.color);
+      if (c) set.add(c);
     });
-    return counts;
-  }, [allProducts]);
+    return Array.from(set)
+      .sort()
+      .map((name) => ({ name, count: null }));
+  }, [searchQuery, searchResults, colorFacets]);
+
+  const getColourCount = (product) => {
+    if (!searchQuery) return product.variant_count || 0;
+    if (!product.parent_sku) return 0;
+    return searchResults.filter((p) => p.parent_sku === product.parent_sku).length;
+  };
 
   const clearFilters = () => {
     setSelectedPriceBuckets([]);
@@ -234,19 +351,20 @@ const Products = () => {
         </div>
       </div>
 
-      {availableColors.length > 0 && (
+      {colorOptions.length > 0 && (
         <div>
           <h3 className="font-bold text-ink uppercase text-sm mb-3 tracking-wide">Colour</h3>
           <div className="flex flex-wrap gap-2">
-            {availableColors.map((color) => (
+            {colorOptions.map(({ name, count }) => (
               <button
-                key={color}
-                onClick={() => toggleColor(color)}
+                key={name}
+                onClick={() => toggleColor(name)}
                 className={`filter-chip ${
-                  selectedColors.includes(color) ? 'filter-chip-active' : 'filter-chip-inactive'
+                  selectedColors.includes(name) ? 'filter-chip-active' : 'filter-chip-inactive'
                 }`}
               >
-                {color}
+                {name}
+                {count != null && <span className="opacity-70"> ({count})</span>}
               </button>
             ))}
           </div>
@@ -298,7 +416,7 @@ const Products = () => {
           <FiFilter /> Filters {activeFilterCount > 0 && `(${activeFilterCount})`}
         </button>
         <span className="hidden lg:block text-sm text-muted font-semibold">
-          {filteredProducts.length} Items
+          {itemsCount} Items
         </span>
         <div className="relative">
           <select
@@ -324,7 +442,7 @@ const Products = () => {
         <div className="flex-1">
           {loading ? (
             <ProductGridSkeleton count={8} />
-          ) : filteredProducts.length === 0 ? (
+          ) : displayedProducts.length === 0 ? (
             <div className="flex flex-col items-center text-center py-16 px-4">
               <div className="w-14 h-14 rounded-full bg-surface flex items-center justify-center mb-4">
                 <FiSearch className="text-muted" size={24} />
@@ -362,11 +480,27 @@ const Products = () => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8 items-start">
-              {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} colourCount={colourCounts[product.parent_sku] || 0} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8 items-start">
+                {displayedProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} colourCount={getColourCount(product)} />
+                ))}
+              </div>
+
+              {!searchQuery && (
+                <div ref={sentinelRef} className="flex flex-col items-center py-10">
+                  {loadingMore ? (
+                    <FiLoader className="animate-spin text-brand" size={22} />
+                  ) : hasMore ? (
+                    <button onClick={loadMore} className="btn-secondary">
+                      Load More
+                    </button>
+                  ) : browseItems.length > 0 ? (
+                    <p className="text-sm text-muted">You&apos;ve seen all {browseTotal} items</p>
+                  ) : null}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
