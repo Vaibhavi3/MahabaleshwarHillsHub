@@ -1,4 +1,5 @@
 from typing import Optional
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
@@ -13,6 +14,26 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 router = APIRouter()
+
+# Must match PRICE_BUCKETS in frontend/src/pages/Products.js - these are the
+# same four price-bucket boundaries, applied server-side now instead of
+# client-side so a bucket filter no longer requires the whole catalogue to
+# already be sitting in the browser.
+PRICE_BUCKET_FILTERS = {
+    "under-500": lambda c: c < 500,
+    "500-1000": lambda c: (c >= 500) & (c <= 1000),
+    "1000-1500": lambda c: (c > 1000) & (c <= 1500),
+    "above-1500": lambda c: c > 1500,
+}
+
+
+def _primary_color(color_str):
+    """Same rule as the frontend's primaryColor() - the part of the colour
+    string before any comma, ampersand or slash - so a colour filter chip
+    and the family it matches never disagree."""
+    if not color_str:
+        return ""
+    return re.split(r"[,&/]", color_str)[0].strip()
 
 
 @router.get("/products", response_model=list[schemas.ProductResponse])
@@ -51,6 +72,108 @@ def _first_variant_ids(db: Session, category=None, subcategory=None):
     if subcategory:
         sub = sub.filter(models.Product.subcategory == subcategory)
     return sub
+
+
+@router.get("/products/browse", response_model=schemas.ProductBrowseResponse)
+def browse_products(
+    response: Response,
+    db: Session = Depends(get_db),
+    category: str = Query(None),
+    subcategory: str = Query(None),
+    price_buckets: str = Query(None, description="Comma-separated bucket keys, e.g. under-500,above-1500"),
+    colors: str = Query(None, description="Comma-separated primary colour names"),
+    sort: str = Query("recommended"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(24, ge=1, le=100),
+):
+    """Paginated, filtered, server-sorted listing for the Products grid,
+    inspired by how Myntra/Nykaa/Ajio page their catalogue instead of
+    shipping it whole: the page used to fetch up to 500 rows and do every
+    filter/sort/colour-grouping step in the browser. Now the browser only
+    ever downloads one page of already-filtered, already-grouped results."""
+    base = db.query(models.Product)
+    if category:
+        base = base.filter(models.Product.category == category)
+    if subcategory:
+        base = base.filter(models.Product.subcategory == subcategory)
+
+    if price_buckets:
+        keys = [k for k in price_buckets.split(",") if k in PRICE_BUCKET_FILTERS]
+        if keys:
+            base = base.filter(or_(*(PRICE_BUCKET_FILTERS[k](models.Product.price) for k in keys)))
+
+    candidates = base.all()
+
+    wanted_colors = {c.strip() for c in colors.split(",") if c.strip()} if colors else None
+    if wanted_colors:
+        candidates = [p for p in candidates if _primary_color(p.color) in wanted_colors]
+
+    # One card per product family (parent SKU): the first match represents
+    # it, so an active colour filter shows that colour's own photo.
+    seen = set()
+    representatives = []
+    for p in candidates:
+        key = p.parent_sku or str(p.id)
+        if key in seen:
+            continue
+        seen.add(key)
+        representatives.append(p)
+
+    if sort == "price-asc":
+        representatives.sort(key=lambda p: p.price)
+    elif sort == "price-desc":
+        representatives.sort(key=lambda p: -p.price)
+    elif sort == "rating":
+        representatives.sort(key=lambda p: -(p.rating or 0))
+    elif sort == "newest":
+        representatives.sort(key=lambda p: -p.id)
+    else:
+        representatives.sort(key=lambda p: p.id)
+
+    page = representatives[skip:skip + limit]
+
+    # How many colour variants each family has, independent of the active
+    # price/colour filters - the grid's "N colours" caption, same rule the
+    # page used to apply from its own full category fetch.
+    family_expr = func.coalesce(models.Product.parent_sku, cast(models.Product.id, String))
+    variant_count_query = db.query(family_expr, func.count(models.Product.id)).group_by(family_expr)
+    if category:
+        variant_count_query = variant_count_query.filter(models.Product.category == category)
+    if subcategory:
+        variant_count_query = variant_count_query.filter(models.Product.subcategory == subcategory)
+    variant_counts = dict(variant_count_query.all())
+    for p in page:
+        p.variant_count = variant_counts.get(p.parent_sku or str(p.id), 1)
+
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return {"items": page, "total": len(representatives)}
+
+
+@router.get("/products/facets", response_model=schemas.ProductFacetsResponse)
+def get_product_facets(
+    response: Response,
+    db: Session = Depends(get_db),
+    category: str = Query(None),
+    subcategory: str = Query(None),
+):
+    """Available colour filter chips + real counts for this category, before
+    any price/colour filter is applied - so picking one colour never makes
+    the others disappear from the list, matching the panel's old behaviour
+    when it derived this from the full, unfiltered-by-colour fetch."""
+    query = db.query(models.Product.color)
+    if category:
+        query = query.filter(models.Product.category == category)
+    if subcategory:
+        query = query.filter(models.Product.subcategory == subcategory)
+
+    counts: dict[str, int] = {}
+    for (color,) in query.all():
+        name = _primary_color(color)
+        if name:
+            counts[name] = counts.get(name, 0) + 1
+
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return {"colors": [{"name": k, "count": v} for k, v in sorted(counts.items())]}
 
 
 @router.get("/products/bestsellers", response_model=list[schemas.ProductResponse])

@@ -52,6 +52,24 @@ export const api = {
   getProductsCount: (category = null, subcategory = null, group = false) => {
     return client.get('/products/count', { params: { category, subcategory, group: group || undefined } });
   },
+  // Paginated, server-filtered Products grid - only ever downloads one page
+  // of results, instead of the whole catalogue filtered in the browser.
+  browseProducts: ({ category, subcategory, priceBuckets, colors, sort, skip = 0, limit = 24 } = {}) => {
+    return client.get('/products/browse', {
+      params: {
+        category: category || undefined,
+        subcategory: subcategory || undefined,
+        price_buckets: priceBuckets?.length ? priceBuckets.join(',') : undefined,
+        colors: colors?.length ? colors.join(',') : undefined,
+        sort: sort || undefined,
+        skip,
+        limit,
+      },
+    });
+  },
+  getProductFacets: (category = null, subcategory = null) => {
+    return client.get('/products/facets', { params: { category: category || undefined, subcategory: subcategory || undefined } });
+  },
   getBestsellers: (limit = 8, category = null) => {
     return client.get('/products/bestsellers', { params: { limit, category } });
   },
