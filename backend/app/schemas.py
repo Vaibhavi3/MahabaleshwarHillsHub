@@ -90,6 +90,7 @@ class ProductResponse(ProductBase):
     rating: float
     is_featured: bool
     created_at: datetime
+    variant_count: Optional[int] = None
 
     @field_validator("images", mode="before")
     @classmethod
@@ -106,6 +107,23 @@ class ProductResponse(ProductBase):
 
     class Config:
         from_attributes = True
+
+
+class ProductBrowseResponse(BaseModel):
+    """One page of the Products grid, filtered/sorted server-side so the
+    browser only ever downloads a page's worth of listings instead of the
+    whole catalogue."""
+    items: List[ProductResponse]
+    total: int
+
+
+class ColorFacet(BaseModel):
+    name: str
+    count: int
+
+
+class ProductFacetsResponse(BaseModel):
+    colors: List[ColorFacet]
 
 
 class UsualSizeResponse(BaseModel):
