@@ -90,6 +90,7 @@ class ProductResponse(ProductBase):
     rating: float
     is_featured: bool
     created_at: datetime
+    variant_count: Optional[int] = None
 
     @field_validator("images", mode="before")
     @classmethod
@@ -106,6 +107,23 @@ class ProductResponse(ProductBase):
 
     class Config:
         from_attributes = True
+
+
+class ProductBrowseResponse(BaseModel):
+    """One page of the Products grid, filtered/sorted server-side so the
+    browser only ever downloads a page's worth of listings instead of the
+    whole catalogue."""
+    items: List[ProductResponse]
+    total: int
+
+
+class ColorFacet(BaseModel):
+    name: str
+    count: int
+
+
+class ProductFacetsResponse(BaseModel):
+    colors: List[ColorFacet]
 
 
 class UsualSizeResponse(BaseModel):
@@ -236,6 +254,7 @@ class OrderUpdate(BaseModel):
     status: Optional[str] = None
     payment_status: Optional[str] = None
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     notes: Optional[str] = None
 
 class OrderCancelRequest(BaseModel):
@@ -263,6 +282,7 @@ class OrderResponse(BaseModel):
     payment_status: str
     payment_method: str
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     cancellation_reason: Optional[str] = None
     points_redeemed: int = 0
     points_discount_amount: float = 0
@@ -326,6 +346,7 @@ class OrderTrackingResponse(BaseModel):
     status: str
     payment_status: str
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     total_amount: float
     created_at: datetime
     items: List[TrackedOrderItem] = []
@@ -495,6 +516,7 @@ class WishlistItemResponse(BaseModel):
     id: int
     created_at: datetime
     price_at_add: Optional[float] = None
+    collection_id: Optional[int] = None
     product: ProductResponse
 
     class Config:
@@ -503,6 +525,28 @@ class WishlistItemResponse(BaseModel):
 
 class WishlistSyncRequest(BaseModel):
     product_ids: List[int] = Field(default_factory=list, max_length=200)
+
+
+class WishlistCollectionResponse(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    item_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class WishlistCollectionCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class WishlistCollectionUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class WishlistItemCollectionUpdate(BaseModel):
+    collection_id: Optional[int] = None
 
 
 class WishlistShareStatusResponse(BaseModel):

@@ -4,6 +4,7 @@ import { FiSearch, FiPackage } from 'react-icons/fi';
 import api from '../api/axiosConfig';
 import ProductImage from '../components/ProductImage';
 import OrderTimeline from '../components/OrderTimeline';
+import ShipmentTracking from '../components/ShipmentTracking';
 
 const STATUS_COLORS = {
   pending: 'bg-yellow-100 text-yellow-800',
@@ -119,10 +120,8 @@ const TrackOrder = () => {
 
           <OrderTimeline status={order.status} statusHistory={order.status_history} createdAt={order.created_at} />
 
-          {order.tracking_number && (
-            <p className="text-sm text-muted">
-              Courier tracking number: <span className="font-semibold text-ink">{order.tracking_number}</span>
-            </p>
+          {(order.status === 'shipped' || order.status === 'delivered') && (
+            <ShipmentTracking carrier={order.carrier} trackingNumber={order.tracking_number} />
           )}
 
           <div className="divide-y">
