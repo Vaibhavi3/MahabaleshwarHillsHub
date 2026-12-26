@@ -52,6 +52,24 @@ export const api = {
   getProductsCount: (category = null, subcategory = null, group = false) => {
     return client.get('/products/count', { params: { category, subcategory, group: group || undefined } });
   },
+  // Paginated, server-filtered Products grid - only ever downloads one page
+  // of results, instead of the whole catalogue filtered in the browser.
+  browseProducts: ({ category, subcategory, priceBuckets, colors, sort, skip = 0, limit = 24 } = {}) => {
+    return client.get('/products/browse', {
+      params: {
+        category: category || undefined,
+        subcategory: subcategory || undefined,
+        price_buckets: priceBuckets?.length ? priceBuckets.join(',') : undefined,
+        colors: colors?.length ? colors.join(',') : undefined,
+        sort: sort || undefined,
+        skip,
+        limit,
+      },
+    });
+  },
+  getProductFacets: (category = null, subcategory = null) => {
+    return client.get('/products/facets', { params: { category: category || undefined, subcategory: subcategory || undefined } });
+  },
   getBestsellers: (limit = 8, category = null) => {
     return client.get('/products/bestsellers', { params: { limit, category } });
   },
@@ -73,11 +91,23 @@ export const api = {
   getCategories: () => {
     return client.get('/categories');
   },
+  styleFinder: (params) => {
+    return client.get('/products/style-finder', { params });
+  },
+  getMyStyle: (limit = 8) => {
+    return client.get('/products/my-style', { params: { limit } });
+  },
   getCategoryMenu: () => {
     return client.get('/categories/menu');
   },
+  lookupPincode: (code) => {
+    return client.get(`/pincode/${code}`);
+  },
   getProductVariants: (id) => {
     return client.get(`/products/${id}/variants`);
+  },
+  getMyUsualSize: (id) => {
+    return client.get(`/products/${id}/my-usual-size`);
   },
   getSimilarProducts: (id, limit = 8) => {
     return client.get(`/products/${id}/similar`, { params: { limit } });
@@ -87,6 +117,9 @@ export const api = {
   },
   getCompleteTheLook: (id, limit = 6) => {
     return client.get(`/products/${id}/complete-the-look`, { params: { limit } });
+  },
+  compareProducts: (ids) => {
+    return client.get('/products/compare', { params: { ids: ids.join(',') } });
   },
   createProduct: (product) => {
     return client.post('/products', product);
@@ -110,6 +143,9 @@ export const api = {
   },
   phoneRegister: (payload) => {
     return client.post('/auth/phone/register', payload);
+  },
+  googleLogin: (idToken, referralCode) => {
+    return client.post('/auth/google/login', { id_token: idToken, referral_code: referralCode || undefined });
   },
   getCurrentUser: () => {
     return client.get('/auth/me');
@@ -157,8 +193,11 @@ export const api = {
   updateOrder: (id, orderUpdate) => {
     return client.put(`/orders/${id}`, orderUpdate);
   },
-  cancelOrder: (id, reason) => {
-    return client.post(`/orders/${id}/cancel`, { reason });
+  cancelOrder: (id, reason, refundMethod = 'original') => {
+    return client.post(`/orders/${id}/cancel`, { reason, refund_method: refundMethod });
+  },
+  cancelOrderItem: (orderId, itemId, reason, refundMethod = 'original') => {
+    return client.post(`/orders/${orderId}/items/${itemId}/cancel`, { reason, refund_method: refundMethod });
   },
   getAllOrders: (skip = 0, limit = 100) => {
     return client.get('/orders/admin/all', { params: { skip, limit } });
@@ -243,6 +282,9 @@ export const api = {
   getActiveCoupons: () => {
     return client.get('/coupons/active');
   },
+  getFeaturedCoupon: () => {
+    return client.get('/coupons/featured');
+  },
   getCoupons: () => {
     return client.get('/coupons');
   },
@@ -316,6 +358,21 @@ export const api = {
   },
   getSharedWishlist: (token) => {
     return client.get(`/wishlist/shared/${token}`);
+  },
+  getWishlistCollections: () => {
+    return client.get('/wishlist/collections');
+  },
+  createWishlistCollection: (name) => {
+    return client.post('/wishlist/collections', { name });
+  },
+  renameWishlistCollection: (collectionId, name) => {
+    return client.put(`/wishlist/collections/${collectionId}`, { name });
+  },
+  deleteWishlistCollection: (collectionId) => {
+    return client.delete(`/wishlist/collections/${collectionId}`);
+  },
+  moveWishlistItemToList: (productId, collectionId) => {
+    return client.put(`/wishlist/${productId}/list`, { collection_id: collectionId });
   },
 
   // Saved for Later (account-backed, syncs across devices once logged in)

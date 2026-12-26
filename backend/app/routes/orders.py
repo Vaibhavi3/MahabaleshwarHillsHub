@@ -7,7 +7,7 @@ from app.routes.coupons import compute_discount
 from app.utils.multibuy import compute_multibuy_discount
 from app.utils.sales import get_active_sales, effective_unit_price
 from app.utils.invoice import generate_invoice_pdf
-from app.utils.refunds import issue_refund
+from app.utils.refunds import issue_refund, issue_store_credit_refund
 from app.utils.loyalty import (
     earn_points_for_amount,
     max_redeemable_points,
@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 import uuid
 
 router = APIRouter()
+
 
 # Statuses from which a customer may still self-cancel. Once an order has
 # shipped it's already in the courier's hands, so cancellation has to go
@@ -267,10 +268,18 @@ def cancel_order(
     if not reason:
         raise HTTPException(status_code=400, detail="Please select a reason for cancelling")
 
+    now = datetime.now(timezone.utc)
     for item in order.items:
+        if item.cancelled:
+            # Already restocked/refunded individually via the per-item
+            # cancel endpoint below - don't do it twice.
+            continue
         product = db.query(models.Product).filter(models.Product.id == item.product_id).first()
         if product:
             product.stock += item.quantity
+        item.cancelled = True
+        item.cancellation_reason = reason
+        item.cancelled_at = now
 
     if order.points_redeemed > 0:
         current_user.loyalty_points += order.points_redeemed
@@ -303,9 +312,113 @@ def cancel_order(
     # Refund whatever was actually charged via Stripe/Razorpay - the
     # loyalty-point and gift-card amounts above are this store's own
     # ledgers and get restored directly, but real money only comes back
-    # through the gateway it was paid through.
+    # through the gateway it was paid through, unless the shopper chose
+    # instant store credit instead (matching Nykaa's refund-to-wallet
+    # choice - see app/utils/refunds.py).
     if order.payment_status == "completed":
-        issue_refund(db, order, order.total_amount, "order_cancelled")
+        if payload.refund_method == "store_credit":
+            result = issue_store_credit_refund(db, order, order.total_amount, "order_cancelled", current_user)
+            if result["amount_refunded"] > 0:
+                order.refund_method = "store_credit"
+                order.store_credit_code = result["gift_card_code"]
+        else:
+            issue_refund(db, order, order.total_amount, "order_cancelled")
+            order.refund_method = "original"
+        db.commit()
+
+    db.refresh(order)
+    return order
+
+
+@router.post("/orders/{order_id}/items/{item_id}/cancel", response_model=schemas.OrderResponse)
+def cancel_order_item(
+    order_id: int,
+    item_id: int,
+    payload: schemas.OrderItemCancelRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Cancel a single line item out of a still-unshipped order, instead of
+    the whole order - matching Myntra/Nykaa/Ajio letting you drop just one
+    item from a multi-item order. If this was the last cancellable item,
+    it falls through to the same full-order cancellation as /cancel
+    (restoring points/gift card and recording the order as cancelled)
+    rather than leaving a "cancelled" order with no cancelled items."""
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if order.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    if order.status not in CANCELLABLE_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="This order has already shipped and can no longer be cancelled here. Please contact support.",
+        )
+
+    item = db.query(models.OrderItem).filter(
+        models.OrderItem.id == item_id, models.OrderItem.order_id == order.id
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Order item not found")
+    if item.cancelled:
+        raise HTTPException(status_code=400, detail="This item has already been cancelled")
+
+    reason = payload.reason.strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="Please select a reason for cancelling")
+
+    remaining_active = [i for i in order.items if not i.cancelled and i.id != item.id]
+    if not remaining_active:
+        # Cancelling this item would cancel the whole order - just do that,
+        # so points/gift card/order status get the full treatment below.
+        return cancel_order(
+            order_id,
+            schemas.OrderCancelRequest(reason=reason, refund_method=payload.refund_method),
+            db,
+            current_user,
+        )
+
+    product = db.query(models.Product).filter(models.Product.id == item.product_id).first()
+    if product:
+        product.stock += item.quantity
+
+    item.cancelled = True
+    item.cancellation_reason = reason
+    item.cancelled_at = datetime.now(timezone.utc)
+
+    notify(
+        db,
+        order.user_id,
+        "order_status",
+        f"1 item from Order #{order.order_number} has been cancelled",
+        link="/orders",
+    )
+    db.commit()
+
+    # Refund just this item's own paid price - same "refund what was
+    # actually charged" rule as whole-order cancellation, just scoped to
+    # one line, and capped to whatever hasn't already been refunded.
+    # Same store-credit choice as whole-order cancellation.
+    if order.payment_status == "completed":
+        if payload.refund_method == "store_credit":
+            result = issue_store_credit_refund(db, order, item.price * item.quantity, "item_cancelled", current_user)
+            item.refund_amount = result["amount_refunded"]
+            item.refund_status = "refunded" if result["amount_refunded"] > 0 else "none"
+            if result["amount_refunded"] > 0:
+                item.refund_method = "store_credit"
+                item.store_credit_code = result["gift_card_code"]
+        else:
+            result = issue_refund(db, order, item.price * item.quantity, "item_cancelled")
+            item.refund_amount = result["amount_refunded"]
+            item.refund_status = (
+                "refunded" if result["amount_refunded"] > 0
+                else ("failed" if result["status"] == "failed" else "none")
+            )
+            if result["amount_refunded"] > 0:
+                item.refund_method = "original"
+        db.commit()
 
     db.refresh(order)
     return order
@@ -467,11 +580,25 @@ def update_order(
 
     if status_changed:
         db.add(models.OrderStatusHistory(order_id=order.id, status=new_status))
+
+        # When an order is marked "shipped" with a carrier/tracking ID
+        # already on file (set in this same request or an earlier one),
+        # surface it in the notification itself - the same courier name +
+        # tracking ID Myntra/Nykaa/Ajio show once a shipment goes out.
+        notify_body = None
+        if new_status == "shipped" and order.tracking_number:
+            notify_body = (
+                f"Shipped via {order.carrier} - Tracking ID: {order.tracking_number}"
+                if order.carrier
+                else f"Tracking ID: {order.tracking_number}"
+            )
+
         notify(
             db,
             order.user_id,
             "order_status",
             f"Order #{order.order_number} is now {new_status.replace('_', ' ').title()}",
+            body=notify_body,
             link="/orders",
         )
 
@@ -503,6 +630,19 @@ def update_order(
                     body=f"From order #{order.order_number}",
                     link="/rewards",
                 )
+
+            # Nudge toward "Rate & Review" the moment an order is actually
+            # delivered, inspired by Myntra/Nykaa/Ajio's post-delivery
+            # review prompt. Guarded by the same points_credited check, so
+            # it fires exactly once per order.
+            notify(
+                db,
+                order.user_id,
+                "review_request",
+                "How was your order?",
+                body=f"Rate the items from order #{order.order_number}",
+                link="/orders",
+            )
 
             # "Invite & Earn": the referrer's bonus is tied to the referred
             # friend's FIRST delivered order (like Ajio's "referrer earns

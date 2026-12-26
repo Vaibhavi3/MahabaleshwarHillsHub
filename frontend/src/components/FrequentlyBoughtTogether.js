@@ -87,6 +87,8 @@ const FrequentlyBoughtTogether = ({ baseProduct, items }) => {
                   <img
                     src={getImageUrl(p.image_url) || 'https://via.placeholder.com/80'}
                     alt={p.name}
+                    loading="lazy"
+                    decoding="async"
                     className="max-w-full max-h-full object-contain"
                   />
                 </div>

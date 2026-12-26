@@ -1,18 +1,44 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Optional
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
-from app.utils.auth import get_current_admin_user
+from app.utils.auth import get_current_admin_user, get_current_user_optional
 from app.utils.email import send_email
 from app.utils.notifications import notify
+from app.utils.style_finder import classify_vibe, VIBE_LABELS
 from sqlalchemy import or_, func, cast, String
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 router = APIRouter()
+
+# Must match PRICE_BUCKETS in frontend/src/pages/Products.js - these are the
+# same four price-bucket boundaries, applied server-side now instead of
+# client-side so a bucket filter no longer requires the whole catalogue to
+# already be sitting in the browser.
+PRICE_BUCKET_FILTERS = {
+    "under-500": lambda c: c < 500,
+    "500-1000": lambda c: (c >= 500) & (c <= 1000),
+    "1000-1500": lambda c: (c > 1000) & (c <= 1500),
+    "above-1500": lambda c: c > 1500,
+}
+
+
+def _primary_color(color_str):
+    """Same rule as the frontend's primaryColor() - the part of the colour
+    string before any comma, ampersand or slash - so a colour filter chip
+    and the family it matches never disagree."""
+    if not color_str:
+        return ""
+    return re.split(r"[,&/]", color_str)[0].strip()
 
 
 @router.get("/products", response_model=list[schemas.ProductResponse])
 def get_products(
+    response: Response,
     db: Session = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=500),
@@ -30,6 +56,11 @@ def get_products(
     if group:
         query = query.filter(models.Product.id.in_(_first_variant_ids(db, category, subcategory)))
 
+    # Short, public cache: the catalog barely changes minute to minute, and
+    # this is the single most-requested endpoint on every page load - a
+    # 30s cache means repeat navigations within that window are served
+    # from the browser instead of round-tripping to a possibly cold backend.
+    response.headers["Cache-Control"] = "public, max-age=30"
     return query.order_by(models.Product.id).offset(skip).limit(limit).all()
 
 
@@ -43,8 +74,111 @@ def _first_variant_ids(db: Session, category=None, subcategory=None):
     return sub
 
 
+@router.get("/products/browse", response_model=schemas.ProductBrowseResponse)
+def browse_products(
+    response: Response,
+    db: Session = Depends(get_db),
+    category: str = Query(None),
+    subcategory: str = Query(None),
+    price_buckets: str = Query(None, description="Comma-separated bucket keys, e.g. under-500,above-1500"),
+    colors: str = Query(None, description="Comma-separated primary colour names"),
+    sort: str = Query("recommended"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(24, ge=1, le=100),
+):
+    """Paginated, filtered, server-sorted listing for the Products grid,
+    inspired by how Myntra/Nykaa/Ajio page their catalogue instead of
+    shipping it whole: the page used to fetch up to 500 rows and do every
+    filter/sort/colour-grouping step in the browser. Now the browser only
+    ever downloads one page of already-filtered, already-grouped results."""
+    base = db.query(models.Product)
+    if category:
+        base = base.filter(models.Product.category == category)
+    if subcategory:
+        base = base.filter(models.Product.subcategory == subcategory)
+
+    if price_buckets:
+        keys = [k for k in price_buckets.split(",") if k in PRICE_BUCKET_FILTERS]
+        if keys:
+            base = base.filter(or_(*(PRICE_BUCKET_FILTERS[k](models.Product.price) for k in keys)))
+
+    candidates = base.all()
+
+    wanted_colors = {c.strip() for c in colors.split(",") if c.strip()} if colors else None
+    if wanted_colors:
+        candidates = [p for p in candidates if _primary_color(p.color) in wanted_colors]
+
+    # One card per product family (parent SKU): the first match represents
+    # it, so an active colour filter shows that colour's own photo.
+    seen = set()
+    representatives = []
+    for p in candidates:
+        key = p.parent_sku or str(p.id)
+        if key in seen:
+            continue
+        seen.add(key)
+        representatives.append(p)
+
+    if sort == "price-asc":
+        representatives.sort(key=lambda p: p.price)
+    elif sort == "price-desc":
+        representatives.sort(key=lambda p: -p.price)
+    elif sort == "rating":
+        representatives.sort(key=lambda p: -(p.rating or 0))
+    elif sort == "newest":
+        representatives.sort(key=lambda p: -p.id)
+    else:
+        representatives.sort(key=lambda p: p.id)
+
+    page = representatives[skip:skip + limit]
+
+    # How many colour variants each family has, independent of the active
+    # price/colour filters - the grid's "N colours" caption, same rule the
+    # page used to apply from its own full category fetch.
+    family_expr = func.coalesce(models.Product.parent_sku, cast(models.Product.id, String))
+    variant_count_query = db.query(family_expr, func.count(models.Product.id)).group_by(family_expr)
+    if category:
+        variant_count_query = variant_count_query.filter(models.Product.category == category)
+    if subcategory:
+        variant_count_query = variant_count_query.filter(models.Product.subcategory == subcategory)
+    variant_counts = dict(variant_count_query.all())
+    for p in page:
+        p.variant_count = variant_counts.get(p.parent_sku or str(p.id), 1)
+
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return {"items": page, "total": len(representatives)}
+
+
+@router.get("/products/facets", response_model=schemas.ProductFacetsResponse)
+def get_product_facets(
+    response: Response,
+    db: Session = Depends(get_db),
+    category: str = Query(None),
+    subcategory: str = Query(None),
+):
+    """Available colour filter chips + real counts for this category, before
+    any price/colour filter is applied - so picking one colour never makes
+    the others disappear from the list, matching the panel's old behaviour
+    when it derived this from the full, unfiltered-by-colour fetch."""
+    query = db.query(models.Product.color)
+    if category:
+        query = query.filter(models.Product.category == category)
+    if subcategory:
+        query = query.filter(models.Product.subcategory == subcategory)
+
+    counts: dict[str, int] = {}
+    for (color,) in query.all():
+        name = _primary_color(color)
+        if name:
+            counts[name] = counts.get(name, 0) + 1
+
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return {"colors": [{"name": k, "count": v} for k, v in sorted(counts.items())]}
+
+
 @router.get("/products/bestsellers", response_model=list[schemas.ProductResponse])
 def get_bestsellers(
+    response: Response,
     db: Session = Depends(get_db),
     limit: int = Query(8, ge=1, le=50),
     category: str = Query(None),
@@ -73,6 +207,7 @@ def get_bestsellers(
         return (-(sold_by_family.get(family_key, 0)), -(product.rating or 0))
 
     candidates.sort(key=sort_key)
+    response.headers["Cache-Control"] = "public, max-age=30"
     return candidates[:limit]
 
 
@@ -101,12 +236,14 @@ def get_product_popularity(product_id: int, db: Session = Depends(get_db)):
 
 @router.get("/products/count")
 def get_products_count(
+    response: Response,
     db: Session = Depends(get_db),
     category: str = Query(None),
     subcategory: str = Query(None),
     group: bool = Query(False),
 ):
     """Get the total product count, optionally filtered by category/subcategory"""
+    response.headers["Cache-Control"] = "public, max-age=30"
     query = db.query(func.count(models.Product.id))
     if category:
         query = query.filter(models.Product.category == category)
@@ -131,6 +268,125 @@ def search_products(
             models.Product.category.ilike(search_term)
         )
     ).all()
+
+
+def _dedupe_by_family(products):
+    """One per product family (parent SKU), keeping the first (best-ranked)
+    variant - same rule Products.js already applies client-side when
+    grouping colour variants into one card."""
+    seen = set()
+    result = []
+    for p in products:
+        key = p.parent_sku or f"id-{p.id}"
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(p)
+    return result
+
+
+@router.get("/products/compare", response_model=list[schemas.ProductResponse])
+def compare_products(
+    ids: str = Query(..., description="Comma-separated product ids, 2-4 of them"),
+    db: Session = Depends(get_db),
+):
+    """Fetch several products for a side-by-side comparison table, inspired
+    by Flipkart's "Add to Compare" checkbox (confirmed on Flipkart's own
+    product pages - Myntra/Nykaa/Ajio don't appear to offer this). Always
+    re-fetches current price/stock/rating from the DB rather than trusting
+    whatever a shopper's browser cached when they added an item, so the
+    table can't show stale numbers.
+
+    Restricted to one category at a time, same as Flipkart - comparing a
+    sock to a bag isn't a meaningful table."""
+    try:
+        id_list = [int(part) for part in ids.split(",") if part.strip()]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ids must be a comma-separated list of integers")
+
+    id_list = list(dict.fromkeys(id_list))  # de-dupe, preserve order
+    if len(id_list) < 2 or len(id_list) > 4:
+        raise HTTPException(status_code=400, detail="Compare between 2 and 4 products at a time")
+
+    products_by_id = {
+        p.id: p for p in db.query(models.Product).filter(models.Product.id.in_(id_list)).all()
+    }
+    ordered = [products_by_id[pid] for pid in id_list if pid in products_by_id]
+    if len(ordered) < 2:
+        raise HTTPException(status_code=404, detail="Not enough of these products were found")
+    if len({p.category for p in ordered}) > 1:
+        raise HTTPException(status_code=400, detail="Can only compare products within the same category")
+    return ordered
+
+
+@router.get("/products/style-finder", response_model=schemas.StyleFinderResponse)
+def style_finder(
+    db: Session = Depends(get_db),
+    category: str = Query(None),
+    subcategory: str = Query(None),
+    vibe: str = Query(None, description="playful | elegant | cozy"),
+    min_price: float = Query(None, ge=0),
+    max_price: float = Query(None, ge=0),
+    limit: int = Query(12, ge=1, le=50),
+):
+    """Backs the Style Finder quiz (see frontend StyleFinderModal), inspired
+    by Myntra's "My Stylist"/Maya and Nykaa's "Muse" - both narrow a broad
+    browse down to a handful of picks through a short Q&A. This has no
+    generative AI behind it: `vibe` is matched with the plain keyword
+    tagger in app/utils/style_finder.py over each product's own name and
+    image filename, never a fabricated recommendation.
+
+    Falls back to dropping the vibe filter (never the category/budget
+    answers, which are hard facts the shopper gave) when nothing matches,
+    so the quiz never dead-ends into an empty page - `exact` tells the
+    frontend which case happened so it can say so honestly.
+    """
+    query = db.query(models.Product).filter(models.Product.stock > 0)
+    if category:
+        query = query.filter(models.Product.category == category)
+    if subcategory:
+        query = query.filter(models.Product.subcategory == subcategory)
+    if min_price is not None:
+        query = query.filter(models.Product.price >= min_price)
+    if max_price is not None:
+        query = query.filter(models.Product.price <= max_price)
+
+    candidates = query.order_by(models.Product.rating.desc(), models.Product.id.desc()).all()
+
+    exact = True
+    matches = candidates
+    if vibe:
+        matches = [p for p in candidates if classify_vibe(p.name, p.image_url, p.description) == vibe]
+        if not matches:
+            exact = False
+            matches = candidates
+
+    return {"exact": exact, "products": _dedupe_by_family(matches)[:limit]}
+
+
+@router.get("/products/my-style", response_model=schemas.MyStyleResponse)
+def my_style(
+    limit: int = Query(8, ge=1, le=20),
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    """Homepage "More In Your Style" rail - only for a signed-in shopper
+    who finished the Style Finder quiz and picked a real vibe (never
+    "surprise me"). Returns no products at all otherwise, so the rail
+    simply doesn't render rather than showing a guess."""
+    if not current_user or not current_user.preferred_vibe:
+        return {"vibe": None, "vibe_label": None, "products": []}
+
+    vibe = current_user.preferred_vibe
+    in_stock = db.query(models.Product).filter(models.Product.stock > 0).order_by(
+        models.Product.rating.desc(), models.Product.id.desc()
+    ).all()
+    matches = [p for p in in_stock if classify_vibe(p.name, p.image_url, p.description) == vibe]
+    return {
+        "vibe": vibe,
+        "vibe_label": VIBE_LABELS.get(vibe),
+        "products": _dedupe_by_family(matches)[:limit],
+    }
 
 
 @router.get("/products/{product_id}", response_model=schemas.ProductResponse)
@@ -160,6 +416,54 @@ def get_product_variants(product_id: int, db: Session = Depends(get_db)):
         .order_by(models.Product.id)
         .all()
     )
+
+
+@router.get("/products/{product_id}/my-usual-size", response_model=schemas.UsualSizeResponse)
+def get_my_usual_size(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    """Tells a logged-in shopper which size/colour variant of this product
+    line they've genuinely ordered before, inspired by Myntra/ASOS/Zalando's
+    purchase-history size recommendations ("you usually pick..."). Only ever
+    surfaces a variant from the shopper's own real order history (cancelled
+    orders don't count) - there is nothing here to fabricate or default."""
+    empty = {"has_preference": False, "variant": None, "ordered_count": 0, "last_ordered_at": None}
+
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if not current_user or not product.parent_sku:
+        return empty
+
+    row = (
+        db.query(
+            models.Product,
+            func.count(models.OrderItem.id).label("cnt"),
+            func.max(models.Order.created_at).label("last_at"),
+        )
+        .join(models.OrderItem, models.OrderItem.product_id == models.Product.id)
+        .join(models.Order, models.Order.id == models.OrderItem.order_id)
+        .filter(
+            models.Order.user_id == current_user.id,
+            models.Order.status != "cancelled",
+            models.Product.parent_sku == product.parent_sku,
+        )
+        .group_by(models.Product.id)
+        .order_by(func.max(models.Order.created_at).desc())
+        .first()
+    )
+    if not row:
+        return empty
+
+    variant_product, cnt, last_at = row
+    return {
+        "has_preference": True,
+        "variant": variant_product,
+        "ordered_count": cnt,
+        "last_ordered_at": last_at,
+    }
 
 
 @router.get("/products/{product_id}/similar", response_model=list[schemas.ProductResponse])
