@@ -28,6 +28,7 @@ const PAYMENT_STATUS_LABELS = {
   completed: 'Paid',
   failed: 'Failed',
   refunded: 'Refunded',
+  refunded_to_wallet: 'Refunded to Hills Wallet',
   partially_refunded: 'Partially refunded',
   refund_failed: 'Paid (refund pending)',
 };

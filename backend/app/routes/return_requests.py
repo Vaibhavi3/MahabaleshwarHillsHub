@@ -96,6 +96,7 @@ def create_return_request(
         reason=payload.reason.strip(),
         comment=(payload.comment or "").strip() or None,
         exchange_product_id=exchange_product_id,
+        refund_method=payload.refund_method if payload.request_type == "return" else "original",
         status="requested",
         # Only meaningful for a "return" - an exchange swaps stock, not money.
         refund_preference=payload.refund_preference if payload.request_type == "return" else "original",

@@ -7,6 +7,7 @@ from app.routes.coupons import compute_discount
 from app.utils.multibuy import compute_multibuy_discount
 from app.utils.invoice import generate_invoice_pdf
 from app.utils.refunds import issue_refund, issue_store_credit_refund
+from app.utils.wallet import credit_wallet, debit_wallet
 from app.utils.loyalty import (
     earn_points_for_amount,
     max_redeemable_points,
@@ -140,6 +141,18 @@ def create_order(
                 raise HTTPException(status_code=400, detail="This gift card can't be applied to this order")
             total_amount = round(total_amount - gift_card_amount, 2)
 
+        requested_wallet_amount = round(order.wallet_amount_used or 0, 2)
+        wallet_amount_used = 0.0
+        if requested_wallet_amount > 0:
+            # Same Re 1 floor as Hills Rewards points and gift cards - a Rs 0
+            # order isn't something Stripe/Razorpay can actually charge.
+            wallet_amount_used = round(
+                min(requested_wallet_amount, current_user.wallet_balance or 0, max(total_amount - 1, 0)), 2
+            )
+            if wallet_amount_used <= 0:
+                raise HTTPException(status_code=400, detail="Hills Wallet credit can't be applied to this order")
+            total_amount = round(total_amount - wallet_amount_used, 2)
+
         order_number = f"ORD-{uuid.uuid4().hex[:8].upper()}"
         gift_message = order.gift_message.strip() if order.is_gift and order.gift_message else None
         db_order = models.Order(
@@ -154,6 +167,7 @@ def create_order(
             points_discount_amount=points_discount_amount,
             gift_card_code=gift_card.code if gift_card else None,
             gift_card_amount=gift_card_amount,
+            wallet_amount_used=wallet_amount_used,
             is_gift=order.is_gift,
             gift_message=gift_message,
             shipping_address=order.shipping_address,
@@ -196,6 +210,9 @@ def create_order(
             gift_card.balance = round(gift_card.balance - gift_card_amount, 2)
             if gift_card.balance <= 0:
                 gift_card.status = "redeemed"
+
+        if wallet_amount_used > 0:
+            debit_wallet(db, current_user, wallet_amount_used, "order_redeemed", order_id=db_order.id)
 
         db.commit()
     except HTTPException:
@@ -287,6 +304,9 @@ def cancel_order(
         if gift_card:
             gift_card.balance = round(gift_card.balance + order.gift_card_amount, 2)
             gift_card.status = "active"
+
+    if order.wallet_amount_used > 0:
+        credit_wallet(db, current_user, order.wallet_amount_used, "order_cancelled_restore", order_id=order.id)
 
     order.status = "cancelled"
     order.cancellation_reason = reason
