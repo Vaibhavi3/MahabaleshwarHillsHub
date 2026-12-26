@@ -9,7 +9,15 @@
       content="Mahabaleshwar Hills Hub - Premium handmade products from Mahabaleshwar"
     />
     <title>Mahabaleshwar Hills Hub</title>
-    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <!--
+      Razorpay's checkout.js used to load here unconditionally on every
+      page, blocking the very first paint (including the product grid)
+      behind a fetch to an external domain that only the checkout page
+      ever needs. It's now loaded on demand from Checkout.js instead.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://mahabaleshwar-hills-hub-api.onrender.com" />
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
