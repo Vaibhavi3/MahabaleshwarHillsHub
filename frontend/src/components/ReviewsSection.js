@@ -129,7 +129,7 @@ const FitBreakdown = ({ reviews }) => {
 
 // Fullscreen viewer for a set of review photos, with prev/next - the same
 // tap-to-zoom affordance customers already know from the product gallery.
-const PhotoLightbox = ({ photoIds, startIndex, onClose }) => {
+export const PhotoLightbox = ({ photoIds, startIndex, onClose }) => {
   const [index, setIndex] = useState(startIndex);
 
   useEffect(() => {

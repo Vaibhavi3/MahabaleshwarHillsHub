@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
-import { FiUser, FiLock, FiPackage, FiMapPin, FiHeart, FiAward, FiGift, FiLifeBuoy, FiCreditCard } from 'react-icons/fi';
+import { FiUser, FiLock, FiPackage, FiMapPin, FiHeart, FiAward, FiGift, FiLifeBuoy, FiCreditCard, FiStar } from 'react-icons/fi';
 import api from '../api/axiosConfig';
 import { updateUserInfo } from '../features/authSlice';
 
@@ -20,6 +20,7 @@ const QUICK_LINKS = [
   { to: '/orders', label: 'Orders', icon: FiPackage },
   { to: '/addresses', label: 'Addresses', icon: FiMapPin },
   { to: '/wishlist', label: 'Wishlist', icon: FiHeart },
+  { to: '/my-reviews', label: 'My Reviews', icon: FiStar },
   { to: '/rewards', label: 'Hills Rewards', icon: FiAward },
   { to: '/gift-cards', label: 'Gift Cards', icon: FiGift },
   { to: '/help', label: 'Help & Support', icon: FiLifeBuoy },
