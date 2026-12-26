@@ -6,6 +6,7 @@ import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import RecentlyViewed from '../components/RecentlyViewed';
 import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
+import GiftSetsRail from '../components/GiftSetsRail';
 import StyleFinderModal from '../components/StyleFinderModal';
 import MyStyleRail from '../components/MyStyleRail';
 import FlashSaleBanner from '../components/FlashSaleBanner';
@@ -175,6 +176,8 @@ const Home = () => {
       </section>
 
       <CollectionsRail />
+
+      <GiftSetsRail />
 
       <RecentlyViewed />
 

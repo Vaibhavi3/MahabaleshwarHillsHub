@@ -22,6 +22,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 const Products = lazy(() => import('./pages/Products'));
 const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const CollectionDetail = lazy(() => import('./pages/CollectionDetail'));
+const BundleDetail = lazy(() => import('./pages/BundleDetail'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Compare = lazy(() => import('./pages/Compare'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
@@ -105,6 +106,7 @@ function App() {
           <Route path="/products" element={<Products />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/collections/:slug" element={<CollectionDetail />} />
+          <Route path="/gift-sets/:slug" element={<BundleDetail />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/wishlist" element={<Wishlist />} />

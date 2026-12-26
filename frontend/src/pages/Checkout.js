@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 import AddressBook from '../components/AddressBook';
 import PhoneOtpLogin from '../components/PhoneOtpLogin';
 import { computeMultibuyDiscount } from '../utils/multibuy';
+import { computeBundleDiscount } from '../utils/bundles';
 import { loadScript } from '../utils/loadScript';
 
 const RAZORPAY_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -288,10 +289,23 @@ const Checkout = () => {
   const [giftMessage, setGiftMessage] = useState('');
   const GIFT_MESSAGE_LIMIT = 300;
   const [savedCards, setSavedCards] = useState([]);
+  const [bundles, setBundles] = useState([]);
+
+  useEffect(() => {
+    api
+      .getBundles()
+      .then((res) => setBundles(res.data))
+      .catch(() => setBundles([]));
+  }, []);
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const multibuy = computeMultibuyDiscount(items);
-  const subtotalAfterMultibuy = Math.max(0, subtotal - multibuy.amount);
+  const bundleDiscount = computeBundleDiscount(items, bundles);
+  const itemsAfterBundles = items.map((item) => ({
+    ...item,
+    quantity: Math.max(0, item.quantity - (bundleDiscount.consumed[item.id] || 0)),
+  }));
+  const multibuy = computeMultibuyDiscount(itemsAfterBundles);
+  const subtotalAfterMultibuy = Math.max(0, subtotal - multibuy.amount - bundleDiscount.amount);
   const totalBeforeRewards = Math.max(0, subtotalAfterMultibuy - discountAmount);
   // Points can never take the payable total below Re 1 - a Rs 0 order isn't
   // something Stripe/Razorpay can actually charge.
@@ -581,17 +595,28 @@ const Checkout = () => {
               </div>
             ))}
           </div>
+          {bundleDiscount.amount > 0 && (
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-3">
+              <FiGift className="shrink-0" /> Gift Set savings applied: {bundleDiscount.applied.map((a) => a.title).join(', ')}
+            </p>
+          )}
           {multibuy.amount > 0 && (
             <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-3">
               <FiPackage className="shrink-0" /> Mix &amp; Match Socks: {multibuy.percent}% off {multibuy.eligibleQuantity} Home Socks applied
             </p>
           )}
-          {(multibuy.amount > 0 || couponCode || pointsToRedeem > 0 || giftCardAmount > 0) && (
+          {(bundleDiscount.amount > 0 || multibuy.amount > 0 || couponCode || pointsToRedeem > 0 || giftCardAmount > 0) && (
             <div className="space-y-1 mb-2 pb-2 border-b">
               <div className="flex justify-between text-sm text-gray-600">
                 <span>Subtotal</span>
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
+              {bundleDiscount.amount > 0 && (
+                <div className="flex justify-between text-sm text-emerald-700 font-semibold">
+                  <span>Gift Set savings</span>
+                  <span>- ₹{bundleDiscount.amount.toFixed(2)}</span>
+                </div>
+              )}
               {multibuy.amount > 0 && (
                 <div className="flex justify-between text-sm text-emerald-700 font-semibold">
                   <span>Mix &amp; Match Socks ({multibuy.percent}%)</span>
