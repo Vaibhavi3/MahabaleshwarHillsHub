@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api, { getReviewPhotoUrl } from '../api/axiosConfig';
 import { requireAuth } from '../utils/requireAuth';
-import { FiThumbsUp, FiCheckCircle, FiStar, FiCamera, FiX } from 'react-icons/fi';
+import { FiThumbsUp, FiCheckCircle, FiStar, FiCamera, FiX, FiMessageSquare } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 
 const MAX_REVIEW_PHOTOS = 4;
@@ -183,6 +183,9 @@ const ReviewsSection = ({ productId, reviews, setReviews }) => {
   const [votingId, setVotingId] = useState(null);
   const [onlyWithPhotos, setOnlyWithPhotos] = useState(false);
   const [lightbox, setLightbox] = useState(null); // { photoIds, index }
+  const [replyDraftId, setReplyDraftId] = useState(null);
+  const [replyText, setReplyText] = useState('');
+  const [savingReply, setSavingReply] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -299,6 +302,49 @@ const ReviewsSection = ({ productId, reviews, setReviews }) => {
       toast.error(error.response?.data?.detail || 'Something went wrong, please try again');
     } finally {
       setVotingId(null);
+    }
+  };
+
+  const startReply = (review) => {
+    setReplyDraftId(review.id);
+    setReplyText(review.seller_reply || '');
+  };
+
+  const cancelReply = () => {
+    setReplyDraftId(null);
+    setReplyText('');
+  };
+
+  const handleSaveReply = async (review) => {
+    const trimmed = replyText.trim();
+    if (!trimmed) {
+      toast.error('Write a reply before saving');
+      return;
+    }
+    setSavingReply(true);
+    try {
+      const response = await api.setSellerReply(review.id, trimmed);
+      setReviews(reviews.map((r) => (r.id === review.id ? response.data : r)));
+      cancelReply();
+      toast.success('Reply posted');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Could not save reply');
+    } finally {
+      setSavingReply(false);
+    }
+  };
+
+  const handleDeleteReply = async (review) => {
+    setSavingReply(true);
+    try {
+      const response = await api.deleteSellerReply(review.id);
+      setReviews(reviews.map((r) => (r.id === review.id ? response.data : r)));
+      cancelReply();
+      toast.success('Reply removed');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Could not remove reply');
+    } finally {
+      setSavingReply(false);
     }
   };
 
@@ -465,17 +511,78 @@ const ReviewsSection = ({ productId, reviews, setReviews }) => {
                   ))}
                 </div>
               )}
-              {user?.id !== review.user_id && (
-                <button
-                  onClick={() => handleHelpful(review)}
-                  disabled={votingId === review.id}
-                  className={`flex items-center gap-1.5 text-xs font-semibold disabled:opacity-60 ${
-                    review.voted_helpful ? 'text-brand' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  <FiThumbsUp className={review.voted_helpful ? 'fill-current' : ''} size={13} />
-                  Helpful{review.helpful_count > 0 ? ` (${review.helpful_count})` : ''}
-                </button>
+              <div className="flex items-center gap-4 flex-wrap">
+                {user?.id !== review.user_id && (
+                  <button
+                    onClick={() => handleHelpful(review)}
+                    disabled={votingId === review.id}
+                    className={`flex items-center gap-1.5 text-xs font-semibold disabled:opacity-60 ${
+                      review.voted_helpful ? 'text-brand' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    <FiThumbsUp className={review.voted_helpful ? 'fill-current' : ''} size={13} />
+                    Helpful{review.helpful_count > 0 ? ` (${review.helpful_count})` : ''}
+                  </button>
+                )}
+                {user?.is_admin && replyDraftId !== review.id && (
+                  <button
+                    onClick={() => startReply(review)}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+                  >
+                    <FiMessageSquare size={13} />
+                    {review.seller_reply ? 'Edit reply' : 'Reply as seller'}
+                  </button>
+                )}
+              </div>
+
+              {replyDraftId === review.id ? (
+                <div className="mt-3 bg-surface border border-gray-200 rounded p-3">
+                  <p className="text-xs font-bold text-ink uppercase mb-2">
+                    Reply as Mahabaleshwar Hills Hub
+                  </p>
+                  <textarea
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    rows={3}
+                    maxLength={2000}
+                    placeholder="Write a public reply to this review..."
+                    className="border border-gray-300 rounded px-3 py-2 text-sm w-full mb-2 bg-white"
+                  />
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => handleSaveReply(review)}
+                      disabled={savingReply}
+                      className="btn-primary px-4 py-1.5 text-xs disabled:opacity-60"
+                    >
+                      {savingReply ? 'Saving...' : 'Post Reply'}
+                    </button>
+                    {review.seller_reply && (
+                      <button
+                        onClick={() => handleDeleteReply(review)}
+                        disabled={savingReply}
+                        className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-60"
+                      >
+                        Remove Reply
+                      </button>
+                    )}
+                    <button
+                      onClick={cancelReply}
+                      disabled={savingReply}
+                      className="text-xs font-semibold text-muted hover:text-ink disabled:opacity-60"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                review.seller_reply && (
+                  <div className="mt-3 bg-surface border-l-2 border-brand rounded-r p-3">
+                    <p className="text-xs font-bold text-ink uppercase mb-1">
+                      Response from Mahabaleshwar Hills Hub
+                    </p>
+                    <p className="text-sm text-gray-700">{review.seller_reply}</p>
+                  </div>
+                )
               )}
             </div>
           ))}

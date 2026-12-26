@@ -9,6 +9,8 @@ import CollectionsRail from '../components/CollectionsRail';
 import StyleFinderModal from '../components/StyleFinderModal';
 import MyStyleRail from '../components/MyStyleRail';
 import FlashSaleBanner from '../components/FlashSaleBanner';
+import ColdStartNotice from '../components/ColdStartNotice';
+import useSlowLoadNotice from '../utils/useSlowLoadNotice';
 import toast from 'react-hot-toast';
 import { FiTruck, FiRefreshCw, FiShield, FiHeart, FiCompass } from 'react-icons/fi';
 import heroHills from '../assets/hero-hills.jpg';
@@ -78,10 +80,12 @@ const Home = () => {
   }, []);
 
   const visibleCategories = loading ? CATEGORIES : CATEGORIES.filter((cat) => categoryThumbs[cat.slug]);
+  const slowLoad = useSlowLoadNotice(loading);
 
   return (
     <div className="bg-white">
       <div className="container mx-auto px-4 pt-3">
+        {slowLoad && <ColdStartNotice />}
         <FlashSaleBanner />
       </div>
       <section

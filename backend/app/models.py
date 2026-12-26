@@ -246,6 +246,12 @@ class Review(Base):
     fit = Column(String(20))
     helpful_count = Column(Integer, default=0)
     verified_purchase = Column(Boolean, default=False)
+    # Public reply from the store owner, inspired by Amazon/Flipkart/Etsy's
+    # "Seller Response" shown under a review - a trust signal that matters
+    # even more for a solo handmade seller than a big retailer. Admin-only
+    # to set, always a real reply typed by the owner, never generated.
+    seller_reply = Column(Text, nullable=True)
+    seller_reply_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
