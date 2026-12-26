@@ -4,7 +4,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { setWishlistItems, mapWishlistResponse } from '../features/wishlistSlice';
 import { addToCart } from '../features/cartSlice';
 import { openCartDrawer } from '../features/uiSlice';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
 import ProductImage from '../components/ProductImage';
 import { FiTrash2, FiShoppingBag, FiTrendingDown, FiPlus, FiFolder, FiMoreVertical, FiX, FiEdit2 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
