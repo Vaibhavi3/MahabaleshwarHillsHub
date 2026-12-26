@@ -4,7 +4,8 @@ import { useDispatch } from 'react-redux';
 import api from '../api/axiosConfig';
 import { setUser } from '../features/authSlice';
 import PhoneOtpLogin from '../components/PhoneOtpLogin';
-import { phoneAuthEnabled } from '../utils/phoneAuth';
+import GoogleSignInButton from '../components/GoogleSignInButton';
+import { phoneAuthEnabled, googleAuthEnabled } from '../utils/phoneAuth';
 import toast from 'react-hot-toast';
 
 const Auth = () => {
@@ -38,6 +39,16 @@ const Auth = () => {
           <h1 className="text-xl font-extrabold text-ink mb-1">Login or Sign up</h1>
           <p className="text-sm text-muted mb-6">Use your mobile number - no password needed.</p>
           <PhoneOtpLogin onLoggedIn={handlePhoneLoggedIn} referralCode={searchParams.get('ref') || ''} />
+          {googleAuthEnabled && (
+            <div className="flex items-center gap-3 my-5">
+              <div className="flex-1 border-t" />
+              <span className="text-xs text-muted uppercase">or</span>
+              <div className="flex-1 border-t" />
+            </div>
+          )}
+          {googleAuthEnabled && (
+            <GoogleSignInButton onLoggedIn={handlePhoneLoggedIn} referralCode={searchParams.get('ref') || ''} />
+          )}
           <div className="border-t mt-6 pt-4 text-center">
             <button type="button" onClick={() => setMethod('password')} className="text-sm text-brand font-bold hover:underline">
               Login with username &amp; password instead
@@ -181,6 +192,16 @@ const Auth = () => {
             {submitting ? 'Please wait...' : mode === 'login' ? 'Login' : 'Create Account'}
           </button>
         </form>
+        {googleAuthEnabled && (
+          <>
+            <div className="flex items-center gap-3 my-5">
+              <div className="flex-1 border-t" />
+              <span className="text-xs text-muted uppercase">or</span>
+              <div className="flex-1 border-t" />
+            </div>
+            <GoogleSignInButton onLoggedIn={handlePhoneLoggedIn} referralCode={form.referral_code} />
+          </>
+        )}
         {phoneAuthEnabled && (
           <div className="border-t mt-6 pt-4 text-center">
             <button type="button" onClick={() => setMethod('otp')} className="text-sm text-brand font-bold hover:underline">

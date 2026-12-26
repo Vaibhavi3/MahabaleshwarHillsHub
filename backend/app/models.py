@@ -26,6 +26,10 @@ class User(Base):
     referral_code = Column(String(20), unique=True, index=True)
     wishlist_share_token = Column(String(64), unique=True, index=True, nullable=True)
     stripe_customer_id = Column(String(255), nullable=True)
+    # Google's stable account id (the Firebase ID token's `sub` claim) for
+    # shoppers who use "Continue with Google" - lets a login be matched back
+    # to the right account even if the Google email address ever changes.
+    google_sub = Column(String(128), unique=True, index=True, nullable=True)
     # Set when the shopper finishes the Style Finder quiz (see
     # app/utils/style_finder.py) and picks a vibe rather than "surprise
     # me" - used only to label a "More In Your Style" rail on the
@@ -146,6 +150,7 @@ class Order(Base):
     payment_method = Column(String(50))
     shipping_address = Column(Text)
     tracking_number = Column(String(100))
+    carrier = Column(String(60))
     notes = Column(Text)
     cancellation_reason = Column(String(255))
     points_redeemed = Column(Integer, default=0, nullable=False, server_default="0")
@@ -156,6 +161,12 @@ class Order(Base):
     gift_card_amount = Column(Float, default=0, nullable=False, server_default="0")
     is_gift = Column(Boolean, default=False, nullable=False, server_default="false")
     gift_message = Column(String(300))
+    # How this order's cancellation refund was actually paid out - "original"
+    # (back through Stripe/Razorpay) or "store_credit" (an instant Gift
+    # Card, matching Nykaa's "opt to get the refund amount into Wallet"
+    # choice). Null until a refund has actually been issued.
+    refund_method = Column(String(20))
+    store_credit_code = Column(String(20))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -187,13 +198,27 @@ class OrderStatusHistory(Base):
 
 class OrderItem(Base):
     __tablename__ = "order_items"
-    
+
     id = Column(Integer, primary_key=True, index=True)
     order_id = Column(Integer, ForeignKey("orders.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     quantity = Column(Integer, nullable=False)
     price = Column(Float, nullable=False)
-    
+    # Per-item self-service cancellation (before the order ships), matching
+    # Myntra/Nykaa/Ajio letting you cancel just one item out of a
+    # multi-item order instead of the whole thing. Mirrors the
+    # order-level cancellation_reason/refund fields already on Order, just
+    # scoped to one line.
+    cancelled = Column(Boolean, default=False, nullable=False, server_default="false")
+    cancellation_reason = Column(String(255))
+    cancelled_at = Column(DateTime(timezone=True))
+    refund_amount = Column(Float, default=0, nullable=False, server_default="0")
+    refund_status = Column(String(20), default="none", nullable=False, server_default="none")
+    # Same "original" vs "store_credit" distinction as Order.refund_method,
+    # just scoped to a single cancelled line item.
+    refund_method = Column(String(20))
+    store_credit_code = Column(String(20))
+
     order = relationship("Order", back_populates="items")
     product = relationship("Product", back_populates="order_items")
 
@@ -309,6 +334,13 @@ class Coupon(Base):
     # minted per account, so the owner can run exactly one admin-managed
     # new-customer offer at a time without any extra bookkeeping.
     new_customers_only = Column(Boolean, default=False, nullable=False, server_default="false")
+    # Marks this as the site's current time-boxed "Flash Sale", shown with a
+    # live countdown on the homepage/PLP, inspired by Myntra EORS's "Early
+    # Access Starts In" countdown banner. Only one coupon is featured at a
+    # time (enforced in the coupons route) and it only surfaces once it has
+    # a real expires_at - the countdown is always to a deadline this coupon
+    # actually stops working at, never a fabricated one.
+    is_featured = Column(Boolean, default=False, nullable=False, server_default="false")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -332,10 +364,20 @@ class GiftCard(Base):
     recipient_email = Column(String(150), nullable=False)
     sender_name = Column(String(100))
     message = Column(Text)
+    # Set only for a card this store issued itself as an instant refund
+    # (see app/utils/refunds.py issue_store_credit_refund) rather than one
+    # a shopper bought for someone - lets "My Gift Cards" explain where it
+    # came from instead of looking like an unexplained balance.
+    source_order_id = Column(Integer, ForeignKey("orders.id"), nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     activated_at = Column(DateTime(timezone=True))
 
     purchaser = relationship("User")
+    source_order = relationship("Order", foreign_keys=[source_order_id])
+
+    @property
+    def source_order_number(self):
+        return self.source_order.order_number if self.source_order else None
 
 
 class Payment(Base):
@@ -394,6 +436,22 @@ class StockAlert(Base):
     user = relationship("User")
 
 
+class WishlistCollection(Base):
+    """A named sub-list within a shopper's wishlist (e.g. "Gifts for Mom"),
+    inspired by Myntra's wishlist collections. WishlistItem.collection_id
+    is nullable, so items left unassigned simply stay in the default "All
+    Items" view - introducing collections never hides anything a shopper
+    already saved."""
+    __tablename__ = "wishlist_collections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    name = Column(String(60), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User")
+
+
 class WishlistItem(Base):
     """`price_at_add` snapshots the product's price the moment it was
     wishlisted, so the Wishlist page can show a "Price Dropped" badge by
@@ -408,12 +466,14 @@ class WishlistItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False, index=True)
+    collection_id = Column(Integer, ForeignKey("wishlist_collections.id"), nullable=True, index=True)
     price_at_add = Column(Float)
     price_drop_notified = Column(Boolean, default=False, nullable=False, server_default="false")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User")
     product = relationship("Product")
+    collection = relationship("WishlistCollection")
 
     __table_args__ = (UniqueConstraint("user_id", "product_id", name="uq_wishlist_user_product"),)
 
@@ -480,6 +540,13 @@ class ReturnRequest(Base):
     # stock rather than return money. refund_status is "none" | "refunded" | "failed".
     refund_amount = Column(Float, default=0, nullable=False, server_default="0")
     refund_status = Column(String(20), default="none", nullable=False, server_default="none")
+    # The shopper's choice, made at request time, between a refund to their
+    # original payment method (the default) and instant store credit -
+    # matching Nykaa's "opt to get the refund amount into Wallet" choice.
+    # Only acted on for request_type == "return"; an admin honours it when
+    # they mark the request completed (see return_requests.py).
+    refund_preference = Column(String(20), default="original", nullable=False, server_default="original")
+    store_credit_code = Column(String(20))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
