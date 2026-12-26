@@ -98,6 +98,8 @@ const CartDrawer = () => {
                   <img
                     src={getImageUrl(item.image_url) || 'https://via.placeholder.com/80'}
                     alt={item.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-16 h-16 object-contain bg-surface rounded shrink-0"
                   />
                   <div className="flex-1 min-w-0">

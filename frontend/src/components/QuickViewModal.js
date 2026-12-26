@@ -176,6 +176,8 @@ const QuickViewModal = ({ product, onClose }) => {
                   <img
                     src={getImageUrl(product.image_url) || 'https://via.placeholder.com/40'}
                     alt={product.color}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-contain"
                   />
                 </span>
@@ -190,6 +192,8 @@ const QuickViewModal = ({ product, onClose }) => {
                     <img
                       src={getImageUrl(v.image_url) || 'https://via.placeholder.com/40'}
                       alt={v.color}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-contain"
                     />
                   </Link>
