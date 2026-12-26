@@ -281,6 +281,20 @@ const Products = () => {
     return searchResults.filter((p) => p.parent_sku === product.parent_sku).length;
   };
 
+  // Every colour variant of each product family that's actually loaded
+  // right now (no extra requests, so a family only gets swatches once
+  // more than one of its colours has been fetched) - lets ProductCard
+  // show in-grid colour swatches, inspired by Myntra/Ajio/Nykaa.
+  const variantsByFamily = useMemo(() => {
+    const map = {};
+    displayedProducts.forEach((p) => {
+      const key = p.parent_sku || `id-${p.id}`;
+      (map[key] = map[key] || []).push(p);
+    });
+    Object.values(map).forEach((arr) => arr.sort((a, b) => a.id - b.id));
+    return map;
+  }, [displayedProducts]);
+
   const clearFilters = () => {
     setSelectedPriceBuckets([]);
     setSelectedColors([]);
@@ -483,7 +497,12 @@ const Products = () => {
             <>
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8 items-start">
                 {displayedProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} colourCount={getColourCount(product)} />
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    colourCount={getColourCount(product)}
+                    variants={variantsByFamily[product.parent_sku || `id-${product.id}`] || []}
+                  />
                 ))}
               </div>
 
@@ -501,6 +520,7 @@ const Products = () => {
                 </div>
               )}
             </>
+
           )}
         </div>
       </div>

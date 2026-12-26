@@ -17,6 +17,22 @@ export const getImageUrl = (path) => {
   return `${ASSET_BASE_URL}${path}`;
 };
 
+// Small, compressed preview of a product photo (see
+// scripts/generate_product_thumbnails.py) for grid/listing/line-item
+// contexts, which only ever display it at 150-300px - never the PDP hero
+// or zoom, which need the full-resolution original. Same aspect ratio as
+// the original, only a smaller file; anything that isn't a product photo
+// under /static/products/ (an absolute URL, a collection cover, etc.)
+// falls straight through to getImageUrl unchanged.
+export const getThumbUrl = (path) => {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  if (path.startsWith('/static/products/')) {
+    return `${ASSET_BASE_URL}${path.replace('/static/products/', '/static/products_thumb/')}`;
+  }
+  return `${ASSET_BASE_URL}${path}`;
+};
+
 // Review photos are served from the API, not /static - build the URL from
 // the photo id the review response gives us.
 export const getReviewPhotoUrl = (photoId) => `${API_URL}/reviews/photos/${photoId}`;

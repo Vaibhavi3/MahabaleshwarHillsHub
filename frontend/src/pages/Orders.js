@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from '../components/ProductImage';
 import toast from 'react-hot-toast';
 import OrderTimeline from '../components/OrderTimeline';
 import CancelOrderModal from '../components/CancelOrderModal';
@@ -290,9 +291,10 @@ const Orders = () => {
                 return (
                   <div key={item.id} className="text-sm">
                     <div className="flex items-center gap-3">
-                      <img
-                        src={getImageUrl(item.product_image) || 'https://via.placeholder.com/60'}
+                      <ProductImage
+                        src={item.product_image}
                         alt={item.product_name || 'Product'}
+                        placeholder="https://via.placeholder.com/60"
                         className={`w-12 h-12 object-cover rounded ${item.cancelled ? 'opacity-40' : ''}`}
                       />
                       <span className={`flex-1 text-gray-700 ${item.cancelled ? 'line-through text-gray-400' : ''}`}>
