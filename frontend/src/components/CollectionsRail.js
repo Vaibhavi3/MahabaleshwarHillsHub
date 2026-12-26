@@ -37,6 +37,8 @@ const CollectionsRail = () => {
               <img
                 src={getImageUrl(collection.cover_image)}
                 alt={collection.title}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
             ) : (

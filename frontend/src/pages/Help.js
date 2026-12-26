@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { FiChevronDown, FiLifeBuoy, FiClock, FiCheckCircle, FiMessageCircle } from 'react-icons/fi';
 import api from '../api/axiosConfig';
 import { requireAuth } from '../utils/requireAuth';
-import { openChatWidget } from '../utils/chatWidget';
+import TicketThread from '../components/TicketThread';
 
 // Real store policy only - never a fabricated delivery date, discount, or
 // threshold. Mirrors the facts already shown on the homepage trust strip,
@@ -132,6 +132,7 @@ const Help = () => {
   const [tickets, setTickets] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [expandedTicketId, setExpandedTicketId] = useState(null);
 
   const preselectOrderId = searchParams.get('order');
   const [form, setForm] = useState({
@@ -151,14 +152,6 @@ const Help = () => {
       .catch(() => {})
       .finally(() => setLoadingTickets(false));
   }, [token]);
-
-  // Lets the "New message from Mahabaleshwar Hills Hub" notification bell
-  // entry (link="/help?chat=open") drop a shopper straight into the chat
-  // panel instead of just the Help Center.
-  useEffect(() => {
-    if (searchParams.get('chat') === 'open') openChatWidget();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const eligibleOrders = useMemo(() => orders, [orders]);
 
@@ -202,23 +195,6 @@ const Help = () => {
       <p className="text-sm text-muted mb-8">
         Answers to common questions, and a way to reach us directly if you need more help.
       </p>
-
-      <button
-        type="button"
-        onClick={() => openChatWidget()}
-        className="w-full flex items-center justify-between gap-3 bg-ink text-white rounded-lg px-5 py-4 mb-8 hover:bg-black transition-colors"
-      >
-        <span className="flex items-center gap-3 text-left">
-          <FiMessageCircle size={22} className="shrink-0" />
-          <span>
-            <span className="block text-sm font-bold">Chat with us</span>
-            <span className="block text-xs text-gray-300">
-              Quick questions get a quicker answer here than a ticket
-            </span>
-          </span>
-        </span>
-        <span className="text-xs font-bold uppercase tracking-wide shrink-0">Open Chat</span>
-      </button>
 
       <FAQAccordion />
 
@@ -309,13 +285,29 @@ const Help = () => {
                       {STATUS_LABELS[t.status] || t.status}
                     </span>
                   </div>
-                  <p className="text-sm text-gray-700 mb-2">{t.message}</p>
-                  {t.admin_reply && (
-                    <div className="bg-surface rounded p-3 text-sm text-ink mt-2">
-                      <p className="text-xs font-bold uppercase text-muted mb-1">Our reply</p>
-                      {t.admin_reply}
+                  {expandedTicketId === t.id ? (
+                    <div className="mt-3 border-t border-gray-100 pt-3">
+                      <TicketThread ticketId={t.id} />
                     </div>
+                  ) : (
+                    <>
+                      <p className="text-sm text-gray-700 mb-2">{t.message}</p>
+                      {t.admin_reply && (
+                        <div className="bg-surface rounded p-3 text-sm text-ink mt-2">
+                          <p className="text-xs font-bold uppercase text-muted mb-1">Our reply</p>
+                          {t.admin_reply}
+                        </div>
+                      )}
+                    </>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedTicketId(expandedTicketId === t.id ? null : t.id)}
+                    className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+                  >
+                    <FiMessageCircle size={13} />
+                    {expandedTicketId === t.id ? 'Hide conversation' : 'View / continue conversation'}
+                  </button>
                 </div>
               ))}
             </div>

@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
@@ -5,6 +7,13 @@ from app import models, schemas
 from app.utils.auth import get_current_user
 
 router = APIRouter()
+
+
+def _touch(cart: models.Cart) -> None:
+    """Mark the cart as just-touched, so the abandonment reminder script
+    (scripts/send_cart_reminder_emails.py) measures idle time from real
+    activity instead of from whenever the Cart row itself last changed."""
+    cart.last_activity_at = datetime.now(timezone.utc)
 
 
 def _get_or_create_cart(db: Session, user_id: int) -> models.Cart:
@@ -82,6 +91,7 @@ def sync_cart(
                         quantity=min(quantity, product.stock),
                     )
                 )
+        _touch(cart)
         db.commit()
 
     return _get_cart(db, current_user.id)
@@ -119,6 +129,7 @@ def add_to_cart(
         )
         db.add(cart_item)
 
+    _touch(cart)
     db.commit()
     return _get_cart(db, current_user.id)
 
@@ -151,6 +162,57 @@ def update_cart_item_by_product(
     else:
         db.add(models.CartItem(cart_id=cart.id, product_id=product_id, quantity=item_update.quantity))
 
+    _touch(cart)
+    db.commit()
+    return _get_cart(db, current_user.id)
+
+
+@router.put("/cart/product/{product_id}/swap", response_model=schemas.CartResponse)
+def swap_cart_item_variant(
+    product_id: int,
+    swap: schemas.CartItemSwap,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Change a bag line to a different colour/size variant of the same
+    product in one step - like Myntra/Ajio/Nykaa's in-cart variant swap -
+    instead of making the shopper remove the item, go find the other
+    variant's own product page, and re-add it."""
+    cart = _get_or_create_cart(db, current_user.id)
+
+    cart_item = db.query(models.CartItem).filter(
+        models.CartItem.cart_id == cart.id, models.CartItem.product_id == product_id
+    ).first()
+    if not cart_item:
+        raise HTTPException(status_code=404, detail="Item not in cart")
+
+    current_product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    new_product = db.query(models.Product).filter(models.Product.id == swap.new_product_id).first()
+    if not current_product or not new_product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    same_family = (
+        new_product.parent_sku == current_product.parent_sku
+        if current_product.parent_sku
+        else new_product.name == current_product.name
+    )
+    if not same_family or new_product.id == current_product.id:
+        raise HTTPException(status_code=400, detail="That isn't another variant of this item")
+    if new_product.stock <= 0:
+        raise HTTPException(status_code=400, detail="That variant is out of stock")
+
+    quantity = min(cart_item.quantity, new_product.stock)
+
+    existing_target = db.query(models.CartItem).filter(
+        models.CartItem.cart_id == cart.id, models.CartItem.product_id == swap.new_product_id
+    ).first()
+    if existing_target:
+        existing_target.quantity = min(max(existing_target.quantity, quantity), new_product.stock)
+        db.delete(cart_item)
+    else:
+        cart_item.product_id = swap.new_product_id
+        cart_item.quantity = quantity
+
     db.commit()
     return _get_cart(db, current_user.id)
 
@@ -168,6 +230,7 @@ def remove_from_cart_by_product(
         models.CartItem.cart_id == cart.id,
         models.CartItem.product_id == product_id
     ).delete()
+    _touch(cart)
     db.commit()
     return _get_cart(db, current_user.id)
 
@@ -181,6 +244,7 @@ def clear_cart(
     cart = db.query(models.Cart).filter(models.Cart.user_id == current_user.id).first()
     if cart:
         db.query(models.CartItem).filter(models.CartItem.cart_id == cart.id).delete()
+        _touch(cart)
         db.commit()
 
     return {"detail": "Cart cleared successfully"}

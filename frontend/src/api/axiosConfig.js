@@ -2,6 +2,7 @@ import axios from 'axios';
 import store from '../store';
 import { logout } from '../features/authSlice';
 import { clearWishlist } from '../features/wishlistSlice';
+import { clearSavedForLater } from '../features/savedForLaterSlice';
 import { clearCart } from '../features/cartSlice';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
@@ -36,6 +37,7 @@ client.interceptors.response.use(
     if (error.response?.status === 401) {
       store.dispatch(logout());
       store.dispatch(clearWishlist());
+      store.dispatch(clearSavedForLater());
       store.dispatch(clearCart());
     }
     return Promise.reject(error);
@@ -49,6 +51,24 @@ export const api = {
   },
   getProductsCount: (category = null, subcategory = null, group = false) => {
     return client.get('/products/count', { params: { category, subcategory, group: group || undefined } });
+  },
+  // Paginated, server-filtered Products grid - only ever downloads one page
+  // of results, instead of the whole catalogue filtered in the browser.
+  browseProducts: ({ category, subcategory, priceBuckets, colors, sort, skip = 0, limit = 24 } = {}) => {
+    return client.get('/products/browse', {
+      params: {
+        category: category || undefined,
+        subcategory: subcategory || undefined,
+        price_buckets: priceBuckets?.length ? priceBuckets.join(',') : undefined,
+        colors: colors?.length ? colors.join(',') : undefined,
+        sort: sort || undefined,
+        skip,
+        limit,
+      },
+    });
+  },
+  getProductFacets: (category = null, subcategory = null) => {
+    return client.get('/products/facets', { params: { category: category || undefined, subcategory: subcategory || undefined } });
   },
   getBestsellers: (limit = 8, category = null) => {
     return client.get('/products/bestsellers', { params: { limit, category } });
@@ -71,11 +91,23 @@ export const api = {
   getCategories: () => {
     return client.get('/categories');
   },
+  styleFinder: (params) => {
+    return client.get('/products/style-finder', { params });
+  },
+  getMyStyle: (limit = 8) => {
+    return client.get('/products/my-style', { params: { limit } });
+  },
   getCategoryMenu: () => {
     return client.get('/categories/menu');
   },
+  lookupPincode: (code) => {
+    return client.get(`/pincode/${code}`);
+  },
   getProductVariants: (id) => {
     return client.get(`/products/${id}/variants`);
+  },
+  getMyUsualSize: (id) => {
+    return client.get(`/products/${id}/my-usual-size`);
   },
   getSimilarProducts: (id, limit = 8) => {
     return client.get(`/products/${id}/similar`, { params: { limit } });
@@ -85,6 +117,9 @@ export const api = {
   },
   getCompleteTheLook: (id, limit = 6) => {
     return client.get(`/products/${id}/complete-the-look`, { params: { limit } });
+  },
+  compareProducts: (ids) => {
+    return client.get('/products/compare', { params: { ids: ids.join(',') } });
   },
   createProduct: (product) => {
     return client.post('/products', product);
@@ -109,6 +144,9 @@ export const api = {
   phoneRegister: (payload) => {
     return client.post('/auth/phone/register', payload);
   },
+  googleLogin: (idToken, referralCode) => {
+    return client.post('/auth/google/login', { id_token: idToken, referral_code: referralCode || undefined });
+  },
   getCurrentUser: () => {
     return client.get('/auth/me');
   },
@@ -132,6 +170,9 @@ export const api = {
   removeFromCartByProduct: (productId) => {
     return client.delete(`/cart/product/${productId}`);
   },
+  swapCartItemVariant: (productId, newProductId) => {
+    return client.put(`/cart/product/${productId}/swap`, { new_product_id: newProductId });
+  },
   clearCart: () => {
     return client.delete('/cart');
   },
@@ -152,8 +193,11 @@ export const api = {
   updateOrder: (id, orderUpdate) => {
     return client.put(`/orders/${id}`, orderUpdate);
   },
-  cancelOrder: (id, reason) => {
-    return client.post(`/orders/${id}/cancel`, { reason });
+  cancelOrder: (id, reason, refundMethod = 'original') => {
+    return client.post(`/orders/${id}/cancel`, { reason, refund_method: refundMethod });
+  },
+  cancelOrderItem: (orderId, itemId, reason, refundMethod = 'original') => {
+    return client.post(`/orders/${orderId}/items/${itemId}/cancel`, { reason, refund_method: refundMethod });
   },
   getAllOrders: (skip = 0, limit = 100) => {
     return client.get('/orders/admin/all', { params: { skip, limit } });
@@ -202,13 +246,21 @@ export const api = {
   },
 
   // Payments - Stripe
-  createPaymentIntent: (orderId) => {
-    return client.post('/payments/create-payment-intent', null, { params: { order_id: orderId } });
+  createPaymentIntent: (orderId, { saveCard, paymentMethodId } = {}) => {
+    return client.post('/payments/create-payment-intent', null, {
+      params: { order_id: orderId, save_card: saveCard || undefined, payment_method_id: paymentMethodId || undefined },
+    });
   },
   confirmPayment: (orderId, paymentIntentId) => {
     return client.post('/payments/confirm', null, {
       params: { order_id: orderId, payment_intent_id: paymentIntentId },
     });
+  },
+  getSavedCards: () => {
+    return client.get('/payments/saved-cards');
+  },
+  deleteSavedCard: (paymentMethodId) => {
+    return client.delete(`/payments/saved-cards/${paymentMethodId}`);
   },
 
   // Payments - Razorpay
@@ -229,6 +281,9 @@ export const api = {
   },
   getActiveCoupons: () => {
     return client.get('/coupons/active');
+  },
+  getFeaturedCoupon: () => {
+    return client.get('/coupons/featured');
   },
   getCoupons: () => {
     return client.get('/coupons');
@@ -274,6 +329,44 @@ export const api = {
   },
   syncWishlist: (productIds) => {
     return client.post('/wishlist/sync', { product_ids: productIds });
+  },
+  getWishlistShareStatus: () => {
+    return client.get('/wishlist/share');
+  },
+  enableWishlistShare: () => {
+    return client.post('/wishlist/share');
+  },
+  disableWishlistShare: () => {
+    return client.delete('/wishlist/share');
+  },
+  getSharedWishlist: (token) => {
+    return client.get(`/wishlist/shared/${token}`);
+  },
+  getWishlistCollections: () => {
+    return client.get('/wishlist/collections');
+  },
+  createWishlistCollection: (name) => {
+    return client.post('/wishlist/collections', { name });
+  },
+  renameWishlistCollection: (collectionId, name) => {
+    return client.put(`/wishlist/collections/${collectionId}`, { name });
+  },
+  deleteWishlistCollection: (collectionId) => {
+    return client.delete(`/wishlist/collections/${collectionId}`);
+  },
+  moveWishlistItemToList: (productId, collectionId) => {
+    return client.put(`/wishlist/${productId}/list`, { collection_id: collectionId });
+  },
+
+  // Saved for Later (account-backed, syncs across devices once logged in)
+  getSavedForLater: () => {
+    return client.get('/saved-for-later');
+  },
+  saveForLater: (productId, quantity = 1) => {
+    return client.post(`/saved-for-later/${productId}`, { quantity });
+  },
+  removeSavedForLater: (productId) => {
+    return client.delete(`/saved-for-later/${productId}`);
   },
 
   // Recently viewed (account-backed when logged in, browser-local for guests)
@@ -321,15 +414,11 @@ export const api = {
   getAdminTickets: (status) => client.get('/support/tickets/admin/all', { params: status ? { status } : {} }),
   updateSupportTicket: (id, payload) => client.put(`/support/tickets/${id}`, payload),
 
-  // Live chat ("Chat with us" - a faster, synchronous alternative to the
-  // support-ticket flow above, matching Myntra's 24x7 in-app chat and
-  // AJIO's chat support from the Order Details Page)
-  getMyChatMessages: () => client.get('/chat/messages'),
-  getMyChatUnreadCount: () => client.get('/chat/unread-count'),
-  sendChatMessage: (body) => client.post('/chat/messages', { body }),
-  getAdminChatThreads: () => client.get('/chat/admin/threads'),
-  getAdminChatThreadMessages: (userId) => client.get(`/chat/admin/${userId}/messages`),
-  sendAdminChatReply: (userId, body) => client.post(`/chat/admin/${userId}/messages`, { body }),
+  // Support ticket conversation thread ("chat with us" follow-up on a ticket)
+  getTicketThread: (id) => client.get(`/support/tickets/${id}/messages`),
+  sendTicketMessage: (id, message) => client.post(`/support/tickets/${id}/messages`, { message }),
+  sendAdminTicketMessage: (id, message) => client.post(`/support/tickets/${id}/admin-messages`, { message }),
+  getSupportUnreadCount: () => client.get('/support/tickets/unread-count'),
 
   // Loyalty ("Hills Rewards" points - earn on delivery, redeem at checkout)
   getLoyaltyBalance: () => client.get('/loyalty/balance'),

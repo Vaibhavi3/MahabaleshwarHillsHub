@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.utils.auth import get_current_user, get_current_admin_user
-from app.utils.refunds import issue_refund
+from app.utils.refunds import issue_refund, issue_store_credit_refund
 from app.utils.notifications import notify
 
 router = APIRouter()
@@ -97,6 +97,8 @@ def create_return_request(
         comment=(payload.comment or "").strip() or None,
         exchange_product_id=exchange_product_id,
         status="requested",
+        # Only meaningful for a "return" - an exchange swaps stock, not money.
+        refund_preference=payload.refund_preference if payload.request_type == "return" else "original",
     )
     db.add(request)
     db.commit()
@@ -149,15 +151,26 @@ def update_return_request_status(
             if item and item.product:
                 item.product.stock += item.quantity
             # A return hands money back; an exchange only swaps stock, so
-            # only "return" triggers a real gateway refund for what this
-            # item was actually paid - never a fabricated one.
+            # only "return" triggers a real refund for what this item was
+            # actually paid - never a fabricated one. Honours the
+            # shopper's original-payment-method vs instant-store-credit
+            # choice from when they submitted the request.
             if item and item.order:
-                result = issue_refund(db, item.order, item.price * item.quantity, "return_completed")
-                request.refund_amount = result["amount_refunded"]
-                request.refund_status = (
-                    "refunded" if result["amount_refunded"] > 0
-                    else ("failed" if result["status"] == "failed" else "none")
-                )
+                if request.refund_preference == "store_credit":
+                    result = issue_store_credit_refund(
+                        db, item.order, item.price * item.quantity, "return_completed", request.user
+                    )
+                    request.refund_amount = result["amount_refunded"]
+                    request.refund_status = "refunded" if result["amount_refunded"] > 0 else "none"
+                    if result["amount_refunded"] > 0:
+                        request.store_credit_code = result["gift_card_code"]
+                else:
+                    result = issue_refund(db, item.order, item.price * item.quantity, "return_completed")
+                    request.refund_amount = result["amount_refunded"]
+                    request.refund_status = (
+                        "refunded" if result["amount_refunded"] > 0
+                        else ("failed" if result["status"] == "failed" else "none")
+                    )
         else:
             if item and item.product:
                 item.product.stock += item.quantity

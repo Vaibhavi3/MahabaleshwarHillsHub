@@ -243,6 +243,8 @@ const SearchBox = ({ className }) => {
                   <img
                     src={getImageUrl(product.image_url) || 'https://via.placeholder.com/40'}
                     alt={product.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-10 h-10 object-contain bg-surface rounded shrink-0"
                   />
                   <span className="flex-1 min-w-0">

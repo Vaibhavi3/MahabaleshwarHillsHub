@@ -7,9 +7,10 @@ import OrderTimeline from '../components/OrderTimeline';
 import CancelOrderModal from '../components/CancelOrderModal';
 import ReturnRequestModal from '../components/ReturnRequestModal';
 import ReturnRequestStatus from '../components/ReturnRequestStatus';
+import RateReviewModal from '../components/RateReviewModal';
+import ShipmentTracking from '../components/ShipmentTracking';
 import { addToCart } from '../features/cartSlice';
-import { openChatWidget } from '../utils/chatWidget';
-import { FiAward, FiDownload, FiRefreshCw, FiLifeBuoy, FiGift, FiLink, FiMessageCircle } from 'react-icons/fi';
+import { FiAward, FiDownload, FiRefreshCw, FiLifeBuoy, FiGift, FiLink, FiStar, FiCheckCircle } from 'react-icons/fi';
 
 const STATUS_COLORS = {
   pending: 'bg-yellow-100 text-yellow-800',
@@ -57,6 +58,7 @@ const Orders = () => {
   const [cancelTarget, setCancelTarget] = useState(null);
   const [returnTarget, setReturnTarget] = useState(null);
   const [reorderingId, setReorderingId] = useState(null);
+  const [reviewTarget, setReviewTarget] = useState(null);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { user } = useSelector((state) => state.auth);
@@ -160,14 +162,35 @@ const Orders = () => {
     }
   };
 
-  const handleCancelConfirm = async (reason) => {
+  const handleReviewSubmitted = (productId) => {
+    // One review covers the product everywhere, so flip the flag on every
+    // order item for that product, not just the one the modal was opened from.
+    setOrders((prev) =>
+      prev.map((o) => ({
+        ...o,
+        items: o.items.map((it) => (it.product_id === productId ? { ...it, reviewed: true } : it)),
+      }))
+    );
+    setReviewTarget(null);
+  };
+
+  const handleCancelConfirm = async (reason, refundMethod) => {
+    const { order, item } = cancelTarget;
     try {
-      const response = await api.cancelOrder(cancelTarget.id, reason);
+      const response = item
+        ? await api.cancelOrderItem(order.id, item.id, reason, refundMethod)
+        : await api.cancelOrder(order.id, reason, refundMethod);
       setOrders((prev) => prev.map((o) => (o.id === response.data.id ? response.data : o)));
-      toast.success('Order cancelled');
+      toast.success(
+        refundMethod === 'store_credit' && order.payment_status === 'completed'
+          ? `${item ? 'Item' : 'Order'} cancelled - your store credit is ready to use`
+          : item
+          ? 'Item cancelled'
+          : 'Order cancelled'
+      );
       setCancelTarget(null);
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'Could not cancel this order');
+      toast.error(error.response?.data?.detail || `Could not cancel this ${item ? 'item' : 'order'}`);
     }
   };
 
@@ -224,12 +247,6 @@ const Orders = () => {
                   <FiRefreshCw className={reorderingId === order.id ? 'animate-spin' : ''} />
                   {reorderingId === order.id ? 'Adding...' : 'Buy Again'}
                 </button>
-                <button
-                  onClick={() => openChatWidget(`Regarding Order ${order.order_number}: `)}
-                  className="flex items-center gap-1 text-xs font-semibold uppercase text-brand hover:underline"
-                >
-                  <FiMessageCircle /> Chat
-                </button>
                 <Link
                   to={`/help?order=${order.id}`}
                   className="flex items-center gap-1 text-xs font-semibold uppercase text-brand hover:underline"
@@ -251,6 +268,11 @@ const Orders = () => {
                 createdAt={order.created_at}
               />
             </div>
+            {(order.status === 'shipped' || order.status === 'delivered') && (
+              <div className="mb-4">
+                <ShipmentTracking carrier={order.carrier} trackingNumber={order.tracking_number} />
+              </div>
+            )}
             {order.is_gift && order.gift_message && (
               <div className="flex items-start gap-2.5 bg-brand-light/20 border border-brand-light rounded-lg px-4 py-3 mb-4">
                 <FiGift className="text-brand shrink-0 mt-0.5" />
@@ -263,35 +285,81 @@ const Orders = () => {
               {order.items.map((item) => {
                 const existingRequest = returnRequestForItem(item.id);
                 const eligible = order.status === 'delivered' && withinReturnWindow(order);
+                const itemCancellable =
+                  CANCELLABLE_STATUSES.has(order.status) && !item.cancelled && order.items.length > 1;
                 return (
                   <div key={item.id} className="text-sm">
                     <div className="flex items-center gap-3">
                       <img
                         src={getImageUrl(item.product_image) || 'https://via.placeholder.com/60'}
                         alt={item.product_name || 'Product'}
-                        className="w-12 h-12 object-cover rounded"
+                        className={`w-12 h-12 object-cover rounded ${item.cancelled ? 'opacity-40' : ''}`}
                       />
-                      <span className="flex-1 text-gray-700">
+                      <span className={`flex-1 text-gray-700 ${item.cancelled ? 'line-through text-gray-400' : ''}`}>
                         {item.product_name || `Product #${item.product_id}`} x {item.quantity}
                       </span>
-                      <span className="text-gray-700">₹{(item.price * item.quantity).toFixed(2)}</span>
+                      {item.cancelled && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase bg-red-100 text-red-700">
+                          Cancelled
+                        </span>
+                      )}
+                      <span className={`text-gray-700 ${item.cancelled ? 'line-through text-gray-400' : ''}`}>
+                        ₹{(item.price * item.quantity).toFixed(2)}
+                      </span>
                     </div>
-                    {existingRequest ? (
+                    {item.cancelled ? (
+                      <p className="mt-1 ml-[60px] text-xs text-muted">
+                        Cancelled{item.cancellation_reason ? `: ${item.cancellation_reason}` : ''}
+                        {item.refund_status === 'refunded' && item.refund_amount > 0 && (
+                          <span className="text-emerald-700 font-semibold">
+                            {' '}
+                            · ₹{item.refund_amount.toFixed(0)}{' '}
+                            {item.refund_method === 'store_credit'
+                              ? `refunded as store credit (code ${item.store_credit_code})`
+                              : 'refunded'}
+                          </span>
+                        )}
+                      </p>
+                    ) : existingRequest ? (
                       <ReturnRequestStatus request={existingRequest} orderId={order.id} />
                     ) : (
-                      eligible && (
-                        <div className="mt-2 ml-[60px] flex items-center gap-2">
+                      <div className="mt-2 ml-[60px] flex items-center gap-3">
+                        {eligible && (
+                          <>
+                            <button
+                              onClick={() => setReturnTarget({ order, item })}
+                              className="text-xs font-semibold uppercase text-brand hover:underline"
+                            >
+                              Return / Exchange
+                            </button>
+                            <span className="text-xs text-muted">(by {returnDeadlineLabel(order)})</span>
+                          </>
+                        )}
+                        {itemCancellable && (
                           <button
-                            onClick={() => setReturnTarget({ order, item })}
-                            className="text-xs font-semibold uppercase text-brand hover:underline"
+                            onClick={() => setCancelTarget({ order, item })}
+                            className="text-xs font-semibold uppercase text-red-600 hover:underline"
                           >
-                            Return / Exchange
+                            Cancel This Item
                           </button>
-                          <span className="text-xs text-muted">
-                            (by {returnDeadlineLabel(order)})
+                        )}
+                      </div>
+                    )}
+                    {order.status === 'delivered' && (
+                      <div className="mt-2 ml-[60px]">
+                        {item.reviewed ? (
+                          <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                            <FiCheckCircle size={12} /> Reviewed
                           </span>
-                        </div>
-                      )
+                        ) : (
+                          <button
+                            onClick={() => setReviewTarget({ order, item })}
+                            className="flex items-center gap-1 text-xs font-semibold uppercase text-brand hover:underline"
+                          >
+                            <FiStar size={12} /> Rate &amp; Review
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -305,7 +373,17 @@ const Orders = () => {
             </div>
             {order.refunded_amount > 0 && (
               <p className="text-xs text-emerald-700 font-semibold mt-2">
-                ₹{order.refunded_amount.toFixed(0)} refunded to your original payment method
+                {order.refund_method === 'store_credit' ? (
+                  <>
+                    ₹{order.refunded_amount.toFixed(0)} refunded as instant store credit - code{' '}
+                    {order.store_credit_code} is ready to use, see{' '}
+                    <Link to="/gift-cards" className="underline">
+                      Gift Cards
+                    </Link>
+                  </>
+                ) : (
+                  `₹${order.refunded_amount.toFixed(0)} refunded to your original payment method`
+                )}
               </p>
             )}
             {order.payment_status === 'refund_failed' && (
@@ -342,7 +420,7 @@ const Orders = () => {
             )}
             {CANCELLABLE_STATUSES.has(order.status) && (
               <button
-                onClick={() => setCancelTarget(order)}
+                onClick={() => setCancelTarget({ order })}
                 className="mt-4 text-sm font-semibold uppercase text-red-600 hover:underline"
               >
                 Cancel Order
@@ -354,7 +432,8 @@ const Orders = () => {
 
       {cancelTarget && (
         <CancelOrderModal
-          order={cancelTarget}
+          order={cancelTarget.order}
+          item={cancelTarget.item}
           onClose={() => setCancelTarget(null)}
           onConfirm={handleCancelConfirm}
         />
@@ -366,6 +445,15 @@ const Orders = () => {
           item={returnTarget.item}
           onClose={() => setReturnTarget(null)}
           onSubmitted={handleReturnSubmit}
+        />
+      )}
+
+      {reviewTarget && (
+        <RateReviewModal
+          item={reviewTarget.item}
+          orderNumber={reviewTarget.order.order_number}
+          onClose={() => setReviewTarget(null)}
+          onSubmitted={handleReviewSubmitted}
         />
       )}
     </div>

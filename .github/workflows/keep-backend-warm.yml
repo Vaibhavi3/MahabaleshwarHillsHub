@@ -1,0 +1,26 @@
+name: Keep backend warm
+
+# The backend runs on Render's free plan, which spins the service down
+# after 15 minutes with no traffic; the next request then pays a ~50s
+# cold-boot penalty, which is what makes the storefront feel like
+# "products load very late" on the first visit after a quiet spell.
+#
+# This pings the public health endpoint often enough to keep the free
+# instance from spinning down. Render's own staff have said the free tier
+# is intended to spin down and that keeping it awake artificially isn't
+# the intended use - the durable fix is upgrading the Render service to a
+# paid plan (Starter, ~$7/month), which never spins down. Until that
+# upgrade happens, this workflow is the free stopgap; delete it if the
+# plan is upgraded, since it would then just be a wasted ping every 10
+# minutes.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: curl -fsS --max-time 60 https://mahabaleshwar-hills-hub-api.onrender.com/health
