@@ -15,6 +15,7 @@ import QnASection from '../components/QnASection';
 import OffersList from '../components/OffersList';
 import RecentlyViewed, { recordProductView } from '../components/RecentlyViewed';
 import SizeGuideModal from '../components/SizeGuideModal';
+import ShareProductButton from '../components/ShareProductButton';
 import { FiHeart, FiTruck, FiShield, FiRefreshCw, FiBell, FiCheck, FiMaximize } from 'react-icons/fi';
 import { parseProductSize } from '../utils/sizeGuide';
 import toast from 'react-hot-toast';
@@ -512,6 +513,7 @@ const ProductDetail = () => {
                 </button>
               </>
             )}
+            <ShareProductButton productId={product.id} productName={product.name} className="shrink-0" />
           </div>
           {outOfStock && (
             <p className="text-xs text-muted mb-8">
