@@ -328,6 +328,12 @@ class Coupon(Base):
     used_count = Column(Integer, default=0)
     is_active = Column(Boolean, default=True)
     expires_at = Column(DateTime(timezone=True))
+    # Myntra/Nykaa-style "welcome offer": once set, this coupon only
+    # validates for a user who has never placed an order before - checked
+    # fresh against the orders table every time, never a one-time code
+    # minted per account, so the owner can run exactly one admin-managed
+    # new-customer offer at a time without any extra bookkeeping.
+    new_customers_only = Column(Boolean, default=False, nullable=False, server_default="false")
     # Marks this as the site's current time-boxed "Flash Sale", shown with a
     # live countdown on the homepage/PLP, inspired by Myntra EORS's "Early
     # Access Starts In" countdown banner. Only one coupon is featured at a
