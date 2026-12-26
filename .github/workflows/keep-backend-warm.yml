@@ -13,9 +13,20 @@ name: Keep backend warm
 # upgrade happens, this workflow is the free stopgap; delete it if the
 # plan is upgraded, since it would then just be a wasted ping every 10
 # minutes.
+#
+# This is also a best-effort stopgap, not a guarantee: GitHub documents
+# that scheduled workflows can be delayed or dropped under high platform
+# load, and real runs on this repo have been seen landing hours apart
+# instead of every 10 minutes (check the workflow's run history on
+# GitHub), and occasionally getting a 429 back from Render itself. The
+# offset below (minute 3, 13, 23...) just avoids the busiest top-of-hour
+# slot - it does not fix GitHub's own scheduling reliability. Because this
+# can't be made fully reliable, the frontend (see
+# frontend/src/api/axiosConfig.js) also retries a cold/slow request on its
+# own instead of depending on this workflow alone.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch: {}
 
 jobs:

@@ -7,6 +7,8 @@ import { FiFilter, FiX, FiChevronDown, FiSearch, FiPackage, FiLoader } from 'rea
 import toast from 'react-hot-toast';
 import { SOCK_SUBCATEGORIES } from '../constants/sockSubcategories';
 import FlashSaleBanner from '../components/FlashSaleBanner';
+import ColdStartNotice from '../components/ColdStartNotice';
+import useSlowLoadNotice from '../utils/useSlowLoadNotice';
 
 const PAGE_SIZE = 24;
 
@@ -287,6 +289,7 @@ const Products = () => {
   };
 
   const activeFilterCount = selectedPriceBuckets.length + selectedColors.length;
+  const slowLoad = useSlowLoadNotice(loading);
 
   const FilterPanel = () => (
     <div className="space-y-8">
@@ -441,7 +444,10 @@ const Products = () => {
 
         <div className="flex-1">
           {loading ? (
-            <ProductGridSkeleton count={8} />
+            <>
+              {slowLoad && <ColdStartNotice />}
+              <ProductGridSkeleton count={8} />
+            </>
           ) : displayedProducts.length === 0 ? (
             <div className="flex flex-col items-center text-center py-16 px-4">
               <div className="w-14 h-14 rounded-full bg-surface flex items-center justify-center mb-4">
