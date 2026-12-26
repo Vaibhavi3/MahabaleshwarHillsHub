@@ -6,8 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.utils.auth import get_current_user, get_current_admin_user
-from app.utils.refunds import issue_refund
-from app.utils.wallet import credit_wallet
+from app.utils.refunds import issue_refund, issue_store_credit_refund
 from app.utils.notifications import notify
 
 router = APIRouter()
@@ -99,6 +98,8 @@ def create_return_request(
         exchange_product_id=exchange_product_id,
         refund_method=payload.refund_method if payload.request_type == "return" else "original",
         status="requested",
+        # Only meaningful for a "return" - an exchange swaps stock, not money.
+        refund_preference=payload.refund_preference if payload.request_type == "return" else "original",
     )
     db.add(request)
     db.commit()
@@ -151,20 +152,21 @@ def update_return_request_status(
             if item and item.product:
                 item.product.stock += item.quantity
             # A return hands money back; an exchange only swaps stock, so
-            # only "return" triggers a refund for what this item was
-            # actually paid - never a fabricated one. The customer chose
-            # how when they submitted the request: instant Hills Wallet
-            # credit, or the gateway it was paid through (the old default).
+            # only "return" triggers a real refund for what this item was
+            # actually paid - never a fabricated one. Honours the
+            # shopper's original-payment-method vs instant-store-credit
+            # choice from when they submitted the request.
             if item and item.order:
-                refund_item_amount = round(item.price * item.quantity, 2)
-                if request.refund_method == "wallet" and item.order.payment_status == "completed":
-                    credited = credit_wallet(
-                        db, request.user, refund_item_amount, "return_completed_refund", order_id=item.order.id
+                if request.refund_preference == "store_credit":
+                    result = issue_store_credit_refund(
+                        db, item.order, item.price * item.quantity, "return_completed", request.user
                     )
-                    request.refund_amount = credited
-                    request.refund_status = "refunded_to_wallet" if credited > 0 else "none"
+                    request.refund_amount = result["amount_refunded"]
+                    request.refund_status = "refunded" if result["amount_refunded"] > 0 else "none"
+                    if result["amount_refunded"] > 0:
+                        request.store_credit_code = result["gift_card_code"]
                 else:
-                    result = issue_refund(db, item.order, refund_item_amount, "return_completed")
+                    result = issue_refund(db, item.order, item.price * item.quantity, "return_completed")
                     request.refund_amount = result["amount_refunded"]
                     request.refund_status = (
                         "refunded" if result["amount_refunded"] > 0

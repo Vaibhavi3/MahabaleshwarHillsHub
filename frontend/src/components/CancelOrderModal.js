@@ -13,45 +13,68 @@ const CANCEL_REASONS = [
  * Confirmation modal for the self-service "Cancel Order" flow, styled
  * after Myntra/Nykaa/Ajio's cancel-before-shipped UX: pick a reason,
  * then confirm. Only rendered while an order is still pending/confirmed.
+ *
+ * Also doubles as the "cancel just this item" flow when an `item` is
+ * passed - same reasons, same confirmation, just scoped to one line and
+ * its own paid amount instead of the whole order.
+ *
+ * When something was actually paid, also offers Nykaa's "opt to get the
+ * refund amount into Wallet" choice: refund to the original payment
+ * method (the usual bank/card timeline) or an instant store credit Gift
+ * Card, usable right away on the next order.
  */
-const CancelOrderModal = ({ order, onClose, onConfirm }) => {
+const CancelOrderModal = ({ order, item, onClose, onConfirm }) => {
   const [reason, setReason] = useState('');
   const [refundMethod, setRefundMethod] = useState('original');
   const [submitting, setSubmitting] = useState(false);
-  const wasPaid = order.payment_status === 'completed';
 
   const handleConfirm = async () => {
     if (!reason) return;
     setSubmitting(true);
     try {
-      await onConfirm(reason, wasPaid ? refundMethod : 'original');
+      await onConfirm(reason, refundMethod);
     } finally {
       setSubmitting(false);
     }
   };
+
+  const amount = item ? item.price * item.quantity : order.total_amount;
+  const wasPaid = order.payment_status === 'completed';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white rounded-lg shadow-lg w-full max-w-md p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-extrabold text-lg text-ink">Cancel Order</h2>
+          <h2 className="font-extrabold text-lg text-ink">{item ? 'Cancel This Item' : 'Cancel Order'}</h2>
           <button onClick={onClose} aria-label="Close">
             <FiX size={20} className="text-muted" />
           </button>
         </div>
         <p className="text-sm text-muted mb-4">
-          Order <span className="font-semibold text-ink">{order.order_number}</span> hasn&rsquo;t shipped yet, so
-          it can be cancelled. Help us improve by telling us why.
+          {item ? (
+            <>
+              <span className="font-semibold text-ink">{item.product_name}</span> from order{' '}
+              <span className="font-semibold text-ink">{order.order_number}</span> hasn&rsquo;t shipped yet, so it
+              can be cancelled on its own - the rest of the order will still be on its way.
+            </>
+          ) : (
+            <>
+              Order <span className="font-semibold text-ink">{order.order_number}</span> hasn&rsquo;t shipped yet, so
+              it can be cancelled.
+            </>
+          )}{' '}
+          Help us improve by telling us why.
         </p>
         {wasPaid && (
-          <div className="mb-4">
-            <p className="text-xs font-bold text-ink uppercase tracking-wide mb-2">
-              How should we refund your ₹{order.total_amount.toFixed(2)}?
+          <>
+            <p className="text-sm text-muted mb-3">
+              You&rsquo;ve already paid ₹{amount.toFixed(2)} for {item ? 'this item' : 'this order'}. How would you
+              like it refunded?
             </p>
-            <div className="space-y-2">
+            <div className="space-y-2 mb-4">
               <label
-                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2 ${
+                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2.5 ${
                   refundMethod === 'original' ? 'border-brand bg-brand/5' : 'border-gray-200'
                 }`}
               >
@@ -63,35 +86,35 @@ const CancelOrderModal = ({ order, onClose, onConfirm }) => {
                   onChange={() => setRefundMethod('original')}
                   className="accent-brand w-4 h-4 mt-0.5"
                 />
-                <span>
-                  <span className="font-semibold text-ink">Original payment method</span>
-                  <span className="block text-xs text-muted">
-                    Refunded automatically - can take a few days to reflect in your bank/card statement.
-                  </span>
+                <span className="text-ink">
+                  <span className="font-semibold">Original payment method</span>
+                  <br />
+                  <span className="text-muted text-xs">Follows your bank/card issuer's usual refund timeline.</span>
                 </span>
               </label>
               <label
-                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2 ${
-                  refundMethod === 'wallet' ? 'border-brand bg-brand/5' : 'border-gray-200'
+                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2.5 ${
+                  refundMethod === 'store_credit' ? 'border-brand bg-brand/5' : 'border-gray-200'
                 }`}
               >
                 <input
                   type="radio"
                   name="refund-method"
-                  value="wallet"
-                  checked={refundMethod === 'wallet'}
-                  onChange={() => setRefundMethod('wallet')}
+                  value="store_credit"
+                  checked={refundMethod === 'store_credit'}
+                  onChange={() => setRefundMethod('store_credit')}
                   className="accent-brand w-4 h-4 mt-0.5"
                 />
-                <span>
-                  <span className="font-semibold text-ink">Hills Wallet (instant)</span>
-                  <span className="block text-xs text-muted">
-                    Credited to your account right away - usable on your next order.
+                <span className="text-ink">
+                  <span className="font-semibold">Instant store credit</span>
+                  <br />
+                  <span className="text-muted text-xs">
+                    Issued immediately as a Gift Card - use it on your next order right away.
                   </span>
                 </span>
               </label>
             </div>
-          </div>
+          </>
         )}
         <div className="space-y-2 mb-6">
           {CANCEL_REASONS.map((r) => (
@@ -117,7 +140,7 @@ const CancelOrderModal = ({ order, onClose, onConfirm }) => {
             disabled={!reason || submitting}
             className="flex-1 py-2.5 text-sm rounded font-bold uppercase tracking-wide bg-red-600 text-white disabled:opacity-50"
           >
-            {submitting ? 'Cancelling…' : 'Cancel Order'}
+            {submitting ? 'Cancelling…' : item ? 'Cancel Item' : 'Cancel Order'}
           </button>
         </div>
       </div>

@@ -24,7 +24,7 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
   const [reason, setReason] = useState('');
   const [exchangeProductId, setExchangeProductId] = useState('');
   const [comment, setComment] = useState('');
-  const [refundMethod, setRefundMethod] = useState('original');
+  const [refundPreference, setRefundPreference] = useState('original');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
         reason,
         comment: comment.trim() || undefined,
         exchange_product_id: requestType === 'exchange' ? Number(exchangeProductId) : undefined,
-        refund_method: requestType === 'return' ? refundMethod : undefined,
+        refund_preference: requestType === 'return' ? refundPreference : undefined,
       });
     } finally {
       setSubmitting(false);
@@ -112,6 +112,54 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
           )}
         </div>
 
+        {requestType === 'return' && (
+          <div className="mb-5">
+            <h3 className="font-bold text-ink uppercase text-xs mb-2 tracking-wide">
+              How should we refund you?
+            </h3>
+            <p className="text-xs text-muted mb-2">
+              This only applies once the return is picked up and approved - it doesn't refund anything now.
+            </p>
+            <div className="space-y-2">
+              <label
+                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2 ${
+                  refundPreference === 'original' ? 'border-brand bg-brand/5' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="refund-preference"
+                  value="original"
+                  checked={refundPreference === 'original'}
+                  onChange={() => setRefundPreference('original')}
+                  className="accent-brand w-4 h-4 mt-0.5"
+                />
+                <span className="text-ink">
+                  <span className="font-semibold">Original payment method</span>
+                </span>
+              </label>
+              <label
+                className={`flex items-start gap-2 text-sm cursor-pointer border rounded-lg px-3 py-2 ${
+                  refundPreference === 'store_credit' ? 'border-brand bg-brand/5' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="refund-preference"
+                  value="store_credit"
+                  checked={refundPreference === 'store_credit'}
+                  onChange={() => setRefundPreference('store_credit')}
+                  className="accent-brand w-4 h-4 mt-0.5"
+                />
+                <span className="text-ink">
+                  <span className="font-semibold">Instant store credit</span>{' '}
+                  <span className="text-muted text-xs">(issued the moment we approve it, no bank wait)</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        )}
+
         {requestType === 'exchange' && (
           <div className="mb-5">
             <h3 className="font-bold text-ink uppercase text-xs mb-2 tracking-wide">Exchange for</h3>
@@ -148,37 +196,6 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
             ))}
           </div>
         </div>
-
-        {requestType === 'return' && (
-          <div className="mb-5">
-            <h3 className="font-bold text-ink uppercase text-xs mb-2 tracking-wide">How should we refund you?</h3>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setRefundMethod('original')}
-                className={`flex-1 py-2 px-2 rounded text-xs font-semibold border text-center ${
-                  refundMethod === 'original' ? 'border-brand text-brand bg-brand/5' : 'border-gray-200 text-ink'
-                }`}
-              >
-                Original payment method
-              </button>
-              <button
-                type="button"
-                onClick={() => setRefundMethod('wallet')}
-                className={`flex-1 py-2 px-2 rounded text-xs font-semibold border text-center ${
-                  refundMethod === 'wallet' ? 'border-brand text-brand bg-brand/5' : 'border-gray-200 text-ink'
-                }`}
-              >
-                Hills Wallet (instant)
-              </button>
-            </div>
-            <p className="text-xs text-muted mt-1">
-              {refundMethod === 'wallet'
-                ? 'Credited to your account the moment the return is marked completed.'
-                : 'Can take a few days to reflect in your bank/card statement once the return is approved.'}
-            </p>
-          </div>
-        )}
 
         <div className="mb-6">
           <textarea

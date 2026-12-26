@@ -15,6 +15,7 @@ const mapWishlistResponse = (data) =>
     stock: entry.product.stock,
     category: entry.product.category,
     priceAtAdd: entry.price_at_add,
+    collectionId: entry.collection_id ?? null,
   }));
 
 const wishlistSlice = createSlice({

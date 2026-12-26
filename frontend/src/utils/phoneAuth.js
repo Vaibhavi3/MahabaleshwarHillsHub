@@ -48,3 +48,24 @@ export const otpErrorMessage = (error) => {
   if (code.includes('quota-exceeded')) return 'OTP service is busy right now. Please try again later.';
   return error?.response?.data?.detail || 'Could not verify your number. Please try again.';
 };
+
+// "Continue with Google": same Firebase project, a different provider.
+// Uses the same lazily-loaded SDK/app instance as phone OTP above.
+export const googleAuthEnabled = phoneAuthEnabled;
+
+export const signInWithGoogle = async () => {
+  const { auth, authMod } = await getAuthModule();
+  const provider = new authMod.GoogleAuthProvider();
+  const result = await authMod.signInWithPopup(auth, provider);
+  return result.user.getIdToken();
+};
+
+export const googleErrorMessage = (error) => {
+  const code = error?.code || '';
+  if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) return '';
+  if (code.includes('popup-blocked')) return 'Your browser blocked the Google sign-in popup. Please allow popups and try again.';
+  if (code.includes('account-exists-with-different-credential')) {
+    return 'This email is already registered a different way. Please log in with your password instead.';
+  }
+  return error?.response?.data?.detail || 'Could not sign in with Google. Please try again.';
+};

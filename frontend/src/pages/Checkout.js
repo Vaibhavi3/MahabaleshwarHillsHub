@@ -1,25 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import api from '../api/axiosConfig';
 import { clearCart } from '../features/cartSlice';
+import { setUser } from '../features/authSlice';
 import { FiTruck, FiShield, FiCheck, FiAward, FiGift, FiX, FiPackage, FiCreditCard } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import AddressBook from '../components/AddressBook';
+import PhoneOtpLogin from '../components/PhoneOtpLogin';
 import { computeMultibuyDiscount } from '../utils/multibuy';
+import { loadScript } from '../utils/loadScript';
 
+const RAZORPAY_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
+
+const LOGIN_STEP = { key: 'login', label: 'Login' };
 const CHECKOUT_STEPS = [
   { key: 'address', label: 'Shipping' },
   { key: 'payment', label: 'Payment' },
 ];
 
-const CheckoutProgress = ({ step }) => {
-  const activeIndex = CHECKOUT_STEPS.findIndex((s) => s.key === step);
+const CheckoutProgress = ({ step, steps }) => {
+  const activeIndex = steps.findIndex((s) => s.key === step);
   return (
     <div className="flex items-center mb-8 max-w-sm">
-      {CHECKOUT_STEPS.map((s, i) => {
+      {steps.map((s, i) => {
         const isDone = i < activeIndex;
         const isActive = i === activeIndex;
         return (
@@ -40,7 +46,7 @@ const CheckoutProgress = ({ step }) => {
                 {s.label}
               </span>
             </div>
-            {i < CHECKOUT_STEPS.length - 1 && (
+            {i < steps.length - 1 && (
               <div className={`flex-1 h-0.5 mx-3 ${isDone ? 'bg-brand' : 'bg-gray-200'}`} />
             )}
           </React.Fragment>
@@ -52,19 +58,54 @@ const CheckoutProgress = ({ step }) => {
 
 const stripePromise = loadStripe(process.env.REACT_APP_STRIPE_PUBLIC_KEY || '');
 
-const StripeCheckoutForm = ({ order, onSuccess }) => {
+const CARD_BRAND_LABELS = {
+  visa: 'Visa',
+  mastercard: 'Mastercard',
+  amex: 'American Express',
+  discover: 'Discover',
+  diners: 'Diners Club',
+  jcb: 'JCB',
+  unionpay: 'UnionPay',
+};
+
+const StripeCheckoutForm = ({ order, onSuccess, savedCards, onCardRemoved }) => {
   const stripe = useStripe();
   const elements = useElements();
   const [processing, setProcessing] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState(savedCards.length > 0 ? savedCards[0].id : 'new');
+  const [saveNewCard, setSaveNewCard] = useState(false);
+  const [removingId, setRemovingId] = useState(null);
+
+  const usingSavedCard = selectedCardId !== 'new';
+
+  const handleRemoveCard = async (cardId) => {
+    setRemovingId(cardId);
+    try {
+      await api.deleteSavedCard(cardId);
+      toast.success('Card removed');
+      if (selectedCardId === cardId) setSelectedCardId('new');
+      onCardRemoved(cardId);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Could not remove card');
+    } finally {
+      setRemovingId(null);
+    }
+  };
 
   const handlePay = async () => {
     if (!stripe || !elements) return;
     setProcessing(true);
     try {
-      const { data } = await api.createPaymentIntent(order.id);
-      const result = await stripe.confirmCardPayment(data.client_secret, {
-        payment_method: { card: elements.getElement(CardElement) },
-      });
+      let result;
+      if (usingSavedCard) {
+        const { data } = await api.createPaymentIntent(order.id, { paymentMethodId: selectedCardId });
+        result = await stripe.confirmCardPayment(data.client_secret);
+      } else {
+        const { data } = await api.createPaymentIntent(order.id, { saveCard: saveNewCard });
+        result = await stripe.confirmCardPayment(data.client_secret, {
+          payment_method: { card: elements.getElement(CardElement) },
+        });
+      }
       if (result.error) {
         throw new Error(result.error.message);
       }
@@ -79,9 +120,77 @@ const StripeCheckoutForm = ({ order, onSuccess }) => {
 
   return (
     <div className="space-y-4">
-      <div className="border rounded-lg px-4 py-3">
-        <CardElement options={{ style: { base: { fontSize: '16px' } } }} />
-      </div>
+      {savedCards.length > 0 && (
+        <div className="space-y-2">
+          {savedCards.map((card) => (
+            <div
+              key={card.id}
+              className={`flex items-center justify-between gap-2 border rounded-lg px-4 py-3 cursor-pointer ${
+                selectedCardId === card.id ? 'border-brand ring-1 ring-brand' : 'border-gray-200'
+              }`}
+              onClick={() => setSelectedCardId(card.id)}
+            >
+              <label className="flex items-center gap-3 cursor-pointer flex-1">
+                <input
+                  type="radio"
+                  name="savedCard"
+                  checked={selectedCardId === card.id}
+                  onChange={() => setSelectedCardId(card.id)}
+                  className="accent-brand w-4 h-4"
+                />
+                <FiCreditCard className="text-muted shrink-0" />
+                <span className="text-sm text-ink">
+                  {CARD_BRAND_LABELS[card.brand] || card.brand} •••• {card.last4}
+                  <span className="text-muted"> · expires {String(card.exp_month).padStart(2, '0')}/{card.exp_year}</span>
+                </span>
+              </label>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRemoveCard(card.id);
+                }}
+                disabled={removingId === card.id}
+                className="text-xs text-muted hover:text-red-600 shrink-0"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <label
+            className={`flex items-center gap-3 border rounded-lg px-4 py-3 cursor-pointer ${
+              selectedCardId === 'new' ? 'border-brand ring-1 ring-brand' : 'border-gray-200'
+            }`}
+          >
+            <input
+              type="radio"
+              name="savedCard"
+              checked={selectedCardId === 'new'}
+              onChange={() => setSelectedCardId('new')}
+              className="accent-brand w-4 h-4"
+            />
+            <span className="text-sm font-semibold text-ink">Use a new card</span>
+          </label>
+        </div>
+      )}
+
+      {!usingSavedCard && (
+        <>
+          <div className="border rounded-lg px-4 py-3">
+            <CardElement options={{ style: { base: { fontSize: '16px' } } }} />
+          </div>
+          <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              checked={saveNewCard}
+              onChange={(e) => setSaveNewCard(e.target.checked)}
+              className="accent-brand w-4 h-4"
+            />
+            Save this card for faster checkout next time
+          </label>
+        </>
+      )}
+
       <button onClick={handlePay} disabled={!stripe || processing} className="btn-primary w-full disabled:opacity-50">
         {processing ? 'Processing...' : `Pay ₹${order.total_amount.toFixed(2)}`}
       </button>
@@ -92,9 +201,16 @@ const StripeCheckoutForm = ({ order, onSuccess }) => {
 const RazorpayButton = ({ order, onSuccess }) => {
   const [processing, setProcessing] = useState(false);
 
+  // Fetched only once this button actually mounts (i.e. once the shopper
+  // reaches checkout and picks Razorpay), not on every page of the site.
+  useEffect(() => {
+    loadScript(RAZORPAY_SCRIPT_SRC).catch(() => {});
+  }, []);
+
   const handlePay = async () => {
     setProcessing(true);
     try {
+      await loadScript(RAZORPAY_SCRIPT_SRC);
       const { data } = await api.createRazorpayOrder(order.id);
       await new Promise((resolve, reject) => {
         const rzp = new window.Razorpay({
@@ -138,11 +254,26 @@ const RazorpayButton = ({ order, onSuccess }) => {
 };
 
 const Checkout = () => {
-  const { items, couponCode, discountAmount } = useSelector((state) => state.cart);
+  const location = useLocation();
+  // "Buy Now" from a product page: a single item passed via navigation
+  // state, entirely independent of whatever is already saved in the bag.
+  // Coupons are tied to the bag total on the Cart page, so a Buy Now
+  // order simply skips coupons rather than carrying over an unrelated one.
+  const buyNowItem = location.state?.buyNow || null;
+  const { items: cartItems, couponCode: cartCouponCode, discountAmount: cartDiscountAmount } = useSelector(
+    (state) => state.cart
+  );
+  const items = buyNowItem ? [buyNowItem] : cartItems;
+  const couponCode = buyNowItem ? null : cartCouponCode;
+  const discountAmount = buyNowItem ? 0 : cartDiscountAmount;
+  const { token } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const [step, setStep] = useState('address');
+  // A guest lands on this page straight from the bag - steps start with an
+  // inline login before shipping/payment instead of a redirect to /auth.
+  const steps = token ? CHECKOUT_STEPS : [LOGIN_STEP, ...CHECKOUT_STEPS];
+  const [step, setStep] = useState(token ? 'address' : 'login');
   const [order, setOrder] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [submitting, setSubmitting] = useState(false);
@@ -159,6 +290,7 @@ const Checkout = () => {
   const [isGift, setIsGift] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const GIFT_MESSAGE_LIMIT = 300;
+  const [savedCards, setSavedCards] = useState([]);
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const multibuy = computeMultibuyDiscount(items);
@@ -182,13 +314,23 @@ const Checkout = () => {
   const total = Math.max(0, totalBeforeWallet - walletAmountUsed);
 
   useEffect(() => {
+    if (!token) return;
     api.getLoyaltyBalance()
       .then((response) => setRewardsBalance(response.data.points_balance))
       .catch(() => {});
     api.getWalletBalance()
       .then((response) => setWalletBalance(response.data.balance))
       .catch(() => {});
-  }, []);
+    api.getSavedCards()
+      .then((response) => setSavedCards(response.data))
+      .catch(() => {});
+  }, [token]);
+
+  const handleInlineLogin = (user, newToken) => {
+    dispatch(setUser({ user, token: newToken }));
+    toast.success('Logged in - continue to shipping');
+    setStep('address');
+  };
 
   const handleApplyGiftCard = async (e) => {
     e.preventDefault();
@@ -218,11 +360,15 @@ const Checkout = () => {
     }
     setSubmitting(true);
     try {
-      // Backend orders are built from the server-side cart, so mirror the
-      // client cart there before creating the order.
-      await api.clearCart();
-      for (const item of items) {
-        await api.addToCart({ product_id: item.id, quantity: item.quantity });
+      // Buy Now bypasses the server-side cart entirely - never sync or
+      // clear it, so whatever the shopper already has saved stays put.
+      // Normal cart checkout still mirrors the client cart there first,
+      // since backend orders are built from the server-side cart.
+      if (!buyNowItem) {
+        await api.clearCart();
+        for (const item of items) {
+          await api.addToCart({ product_id: item.id, quantity: item.quantity });
+        }
       }
 
       const addressLine2 = selectedAddress.address_line2 ? `, ${selectedAddress.address_line2}` : '';
@@ -236,6 +382,7 @@ const Checkout = () => {
         wallet_amount_used: walletAmountUsed,
         is_gift: isGift,
         gift_message: isGift ? giftMessage.trim() || undefined : undefined,
+        buy_now_items: buyNowItem ? [{ product_id: buyNowItem.id, quantity: buyNowItem.quantity }] : undefined,
       });
       setOrder(response.data);
       setStep('payment');
@@ -247,22 +394,44 @@ const Checkout = () => {
   };
 
   const handlePaymentSuccess = () => {
-    dispatch(clearCart());
+    // Buy Now never touched the bag, so there's nothing to clear.
+    if (!buyNowItem) {
+      dispatch(clearCart());
+    }
     toast.success('Order placed successfully!');
     navigate('/orders');
   };
 
-  if (items.length === 0 && step === 'address') {
+  if (items.length === 0 && step !== 'payment') {
     return <div className="container mx-auto px-4 py-16 text-center text-gray-600">Your cart is empty</div>;
   }
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold mb-6">Checkout</h1>
-      <CheckoutProgress step={step} />
+      <h1 className="text-3xl font-bold mb-2">Checkout</h1>
+      {buyNowItem && (
+        <p className="text-sm text-muted mb-4">
+          Buying this item directly - anything already in your bag is untouched.
+        </p>
+      )}
+      <CheckoutProgress step={step} steps={steps} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <div className="bg-white rounded-lg shadow p-6">
-          {step === 'address' ? (
+          {step === 'login' ? (
+            <div className="space-y-4">
+              <h2 className="text-xl font-semibold mb-1">Login to Continue</h2>
+              <p className="text-sm text-muted mb-4">
+                Enter your mobile number to place this order - no password needed.
+              </p>
+              <PhoneOtpLogin onLoggedIn={handleInlineLogin} />
+              <p className="text-xs text-muted text-center pt-2 border-t">
+                Trouble with OTP?{' '}
+                <Link to="/auth" state={{ from: '/checkout' }} className="text-brand font-bold hover:underline">
+                  Login with username &amp; password instead
+                </Link>
+              </p>
+            </div>
+          ) : step === 'address' ? (
             <div className="space-y-4">
               <h2 className="text-xl font-semibold mb-2">Shipping Address</h2>
               <AddressBook selectable onSelect={setSelectedAddress} />
@@ -439,7 +608,12 @@ const Checkout = () => {
                 <RazorpayButton order={order} onSuccess={handlePaymentSuccess} />
               ) : (
                 <Elements stripe={stripePromise}>
-                  <StripeCheckoutForm order={order} onSuccess={handlePaymentSuccess} />
+                  <StripeCheckoutForm
+                    order={order}
+                    onSuccess={handlePaymentSuccess}
+                    savedCards={savedCards}
+                    onCardRemoved={(id) => setSavedCards((cards) => cards.filter((c) => c.id !== id))}
+                  />
                 </Elements>
               )}
               <button onClick={() => setStep('address')} className="btn-secondary w-full mt-3">

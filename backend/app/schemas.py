@@ -26,6 +26,7 @@ class UserUpdate(BaseModel):
     state: Optional[str] = None
     postal_code: Optional[str] = None
     country: Optional[str] = None
+    preferred_vibe: Optional[Literal["playful", "elegant", "cozy"]] = None
 
 
 class PasswordChangeRequest(BaseModel):
@@ -38,6 +39,7 @@ class UserResponse(UserBase):
     is_admin: bool
     loyalty_points: int = 0
     wallet_balance: float = 0
+    preferred_vibe: Optional[str] = None
     created_at: datetime
 
     class Config:
@@ -89,6 +91,7 @@ class ProductResponse(ProductBase):
     rating: float
     is_featured: bool
     created_at: datetime
+    variant_count: Optional[int] = None
 
     @field_validator("images", mode="before")
     @classmethod
@@ -105,6 +108,33 @@ class ProductResponse(ProductBase):
 
     class Config:
         from_attributes = True
+
+
+class ProductBrowseResponse(BaseModel):
+    """One page of the Products grid, filtered/sorted server-side so the
+    browser only ever downloads a page's worth of listings instead of the
+    whole catalogue."""
+    items: List[ProductResponse]
+    total: int
+
+
+class ColorFacet(BaseModel):
+    name: str
+    count: int
+
+
+class ProductFacetsResponse(BaseModel):
+    colors: List[ColorFacet]
+
+
+class UsualSizeResponse(BaseModel):
+    """Whether this logged-in shopper has previously ordered some size/colour
+    variant of this product line, and if so, which one - used to power a
+    "you usually order..." nudge instead of guessing a size."""
+    has_preference: bool
+    variant: Optional[ProductResponse] = None
+    ordered_count: int = 0
+    last_ordered_at: Optional[datetime] = None
 
 class AddressBase(BaseModel):
     label: str = Field("Home", max_length=20)
@@ -147,6 +177,9 @@ class CartItemCreate(BaseModel):
 class CartItemUpdate(BaseModel):
     quantity: int = Field(..., ge=1)
 
+class CartItemSwap(BaseModel):
+    new_product_id: int
+
 class CartItemResponse(BaseModel):
     id: int
     quantity: int
@@ -180,9 +213,24 @@ class OrderItemResponse(OrderItemCreate):
     order_id: int
     product_name: Optional[str] = None
     product_image: Optional[str] = None
+    cancelled: bool = False
+    cancellation_reason: Optional[str] = None
+    refund_amount: float = 0
+    refund_status: str = "none"
+    refund_method: Optional[str] = None
+    store_credit_code: Optional[str] = None
+    # Whether the current user has already reviewed this item's product -
+    # computed per-request from the reviews table, never stored. Drives the
+    # "Rate & Review" CTA on the order history page.
+    reviewed: bool = False
 
     class Config:
         from_attributes = True
+
+
+class OrderItemCancelRequest(BaseModel):
+    reason: str
+    refund_method: str = Field("original", pattern="^(original|store_credit)$")
 
 
 class ProductPopularityResponse(BaseModel):
@@ -199,19 +247,21 @@ class OrderCreate(BaseModel):
     wallet_amount_used: float = Field(0, ge=0)
     is_gift: bool = False
     gift_message: Optional[str] = Field(None, max_length=300)
+    # "Buy Now" checkout: an explicit item list that bypasses the account
+    # cart entirely, so a direct-from-PDP purchase never reads from or
+    # clears whatever the shopper already has saved in their bag.
+    buy_now_items: Optional[List[CartItemCreate]] = None
 
 class OrderUpdate(BaseModel):
     status: Optional[str] = None
     payment_status: Optional[str] = None
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     notes: Optional[str] = None
 
 class OrderCancelRequest(BaseModel):
     reason: str
-    # How to refund a payment that was actually captured: "original" (the
-    # gateway it was paid through - may take a few days to reflect) or
-    # "wallet" (instant Hills Wallet store credit).
-    refund_method: str = Field("original", pattern="^(original|wallet)$")
+    refund_method: str = Field("original", pattern="^(original|store_credit)$")
 
 class OrderStatusHistoryResponse(BaseModel):
     id: int
@@ -234,6 +284,7 @@ class OrderResponse(BaseModel):
     payment_status: str
     payment_method: str
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     cancellation_reason: Optional[str] = None
     points_redeemed: int = 0
     points_discount_amount: float = 0
@@ -244,6 +295,8 @@ class OrderResponse(BaseModel):
     is_gift: bool = False
     gift_message: Optional[str] = None
     refunded_amount: float = 0
+    refund_method: Optional[str] = None
+    store_credit_code: Optional[str] = None
     items: List[OrderItemResponse] = []
     status_history: List[OrderStatusHistoryResponse] = []
     created_at: datetime
@@ -296,6 +349,7 @@ class OrderTrackingResponse(BaseModel):
     status: str
     payment_status: str
     tracking_number: Optional[str] = None
+    carrier: Optional[str] = None
     total_amount: float
     created_at: datetime
     items: List[TrackedOrderItem] = []
@@ -315,6 +369,7 @@ class CouponBase(BaseModel):
     usage_limit: Optional[int] = Field(None, gt=0)
     is_active: bool = True
     expires_at: Optional[datetime] = None
+    is_featured: bool = False
 
 class CouponCreate(CouponBase):
     pass
@@ -328,6 +383,7 @@ class CouponUpdate(BaseModel):
     usage_limit: Optional[int] = Field(None, gt=0)
     is_active: Optional[bool] = None
     expires_at: Optional[datetime] = None
+    is_featured: Optional[bool] = None
 
 class CouponResponse(CouponBase):
     id: int
@@ -346,6 +402,21 @@ class CouponPublicResponse(BaseModel):
     discount_value: float
     min_order_value: float
     max_discount: Optional[float] = None
+
+    class Config:
+        from_attributes = True
+
+class FeaturedCouponResponse(BaseModel):
+    """Public "Flash Sale" view for the homepage/PLP countdown banner -
+    adds expires_at (needed to count down to) on top of the public offer
+    fields, still no usage_limit/used_count."""
+    code: str
+    description: Optional[str] = None
+    discount_type: str
+    discount_value: float
+    min_order_value: float
+    max_discount: Optional[float] = None
+    expires_at: datetime
 
     class Config:
         from_attributes = True
@@ -448,6 +519,7 @@ class WishlistItemResponse(BaseModel):
     id: int
     created_at: datetime
     price_at_add: Optional[float] = None
+    collection_id: Optional[int] = None
     product: ProductResponse
 
     class Config:
@@ -456,6 +528,38 @@ class WishlistItemResponse(BaseModel):
 
 class WishlistSyncRequest(BaseModel):
     product_ids: List[int] = Field(default_factory=list, max_length=200)
+
+
+class WishlistCollectionResponse(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    item_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class WishlistCollectionCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class WishlistCollectionUpdate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+class WishlistItemCollectionUpdate(BaseModel):
+    collection_id: Optional[int] = None
+
+
+class WishlistShareStatusResponse(BaseModel):
+    enabled: bool
+    token: Optional[str] = None
+
+
+class SharedWishlistResponse(BaseModel):
+    owner_first_name: Optional[str] = None
+    items: List[WishlistItemResponse]
 
 
 class SavedForLaterItemResponse(BaseModel):
@@ -537,6 +641,16 @@ class PhoneVerifyResponse(BaseModel):
     token_type: Optional[str] = None
     user: Optional[UserResponse] = None
 
+class GoogleTokenRequest(BaseModel):
+    id_token: str = Field(..., min_length=20)
+    referral_code: Optional[str] = Field(None, max_length=20)
+
+class GoogleLoginResponse(BaseModel):
+    new_user: bool
+    access_token: str
+    token_type: str
+    user: UserResponse
+
 class CRMLeadCreate(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=80)
     last_name: Optional[str] = Field(None, max_length=80)
@@ -600,9 +714,7 @@ class ReturnRequestCreate(BaseModel):
     reason: str = Field(..., min_length=1, max_length=255)
     comment: Optional[str] = None
     exchange_product_id: Optional[int] = None
-    # Only meaningful for request_type="return": "original" (refund to the
-    # gateway it was paid through) or "wallet" (instant Hills Wallet credit).
-    refund_method: str = Field("original", pattern="^(original|wallet)$")
+    refund_preference: str = Field("original", pattern="^(original|store_credit)$")
 
 class ReturnRequestStatusUpdate(BaseModel):
     status: str = Field(..., pattern="^(requested|approved|rejected|picked_up|completed)$")
@@ -624,7 +736,8 @@ class ReturnRequestResponse(BaseModel):
     status: str
     refund_amount: float = 0
     refund_status: str = "none"
-    refund_method: str = "original"
+    refund_preference: str = "original"
+    store_credit_code: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -711,6 +824,20 @@ class RecommendationsForYouResponse(BaseModel):
     personalized: bool
     products: List[ProductResponse] = []
 
+
+class StyleFinderResponse(BaseModel):
+    # False when no product matched every answer (including vibe) and the
+    # list below was broadened by dropping the vibe filter - so the UI can
+    # say so honestly instead of implying every result is a perfect match.
+    exact: bool
+    products: List[ProductResponse] = []
+
+
+class MyStyleResponse(BaseModel):
+    vibe: Optional[str] = None
+    vibe_label: Optional[str] = None
+    products: List[ProductResponse] = []
+
 class ReferralItemResponse(BaseModel):
     id: int
     referred_name: str
@@ -748,6 +875,8 @@ class GiftCardResponse(BaseModel):
     recipient_email: str
     sender_name: Optional[str] = None
     message: Optional[str] = None
+    source_order_id: Optional[int] = None
+    source_order_number: Optional[str] = None
     created_at: datetime
 
     class Config:
@@ -791,6 +920,21 @@ class SupportTicketResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SupportTicketMessageCreate(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class SupportTicketMessageResponse(BaseModel):
+    id: int
+    ticket_id: int
+    sender_type: str
+    message: str
+    created_at: datetime
 
     class Config:
         from_attributes = True
@@ -846,3 +990,11 @@ class CollectionResponse(BaseModel):
 
 class CollectionDetailResponse(CollectionResponse):
     products: List[ProductResponse] = []
+
+
+class PincodeLookupResult(BaseModel):
+    valid: bool
+    found: bool
+    city: Optional[str] = None
+    state: Optional[str] = None
+    service_unavailable: bool = False

@@ -19,9 +19,7 @@ const STATUS_LABELS = {
 const label = (request) => {
   if (request.status === 'completed') {
     if (request.request_type === 'exchange') return 'Exchanged';
-    return request.refund_status === 'refunded' || request.refund_status === 'refunded_to_wallet'
-      ? 'Refunded'
-      : 'Completed';
+    return request.refund_status === 'refunded' ? 'Refunded' : 'Completed';
   }
   return STATUS_LABELS[request.status] || request.status;
 };
@@ -34,12 +32,14 @@ const ReturnRequestStatus = ({ request, orderId }) => (
     {request.status === 'completed' && request.request_type === 'return' && (
       request.refund_status === 'refunded' ? (
         <span className="text-xs text-emerald-700 font-semibold">
-          ₹{request.refund_amount.toFixed(0)} refunded to your original payment method
-        </span>
-      ) : request.refund_status === 'refunded_to_wallet' ? (
-        <span className="text-xs text-emerald-700 font-semibold">
-          ₹{request.refund_amount.toFixed(0)} credited to your{' '}
-          <Link to="/wallet" className="underline">Hills Wallet</Link>
+          {request.store_credit_code ? (
+            <>
+              ₹{request.refund_amount.toFixed(0)} refunded as instant store credit - code{' '}
+              {request.store_credit_code}
+            </>
+          ) : (
+            <>₹{request.refund_amount.toFixed(0)} refunded to your original payment method</>
+          )}
         </span>
       ) : request.refund_status === 'failed' ? (
         <span className="text-xs text-muted">
@@ -50,6 +50,11 @@ const ReturnRequestStatus = ({ request, orderId }) => (
         </span>
       ) : null
     )}
+    {['requested', 'approved', 'picked_up'].includes(request.status) &&
+      request.request_type === 'return' &&
+      request.refund_preference === 'store_credit' && (
+        <span className="text-xs text-muted">Will refund as instant store credit once approved</span>
+      )}
     {request.status === 'rejected' && (
       <span className="text-xs text-muted">
         Questions?{' '}
