@@ -88,3 +88,56 @@ export const euInRange = (eu, token) => {
   const n = Number(eu);
   return n >= lo && n <= hi;
 };
+
+/**
+ * Compares a customer's saved foot length (cm) against a parsed listing to
+ * produce a short, honest fit verdict - never a fabricated "recommended
+ * size", just a plain comparison of two real measurements. Kids sizing is
+ * deliberately excluded: a saved foot length belongs to the account holder,
+ * not necessarily the child the product is for.
+ */
+export const fitVerdict = (parsed, footLengthCm) => {
+  if (!footLengthCm || footLengthCm <= 0) return null;
+
+  if (parsed.kind === 'sock' && parsed.tokens.length > 0) {
+    const lengths = parsed.tokens
+      .flatMap((t) => t.split('-').map(Number))
+      .filter((n) => !Number.isNaN(n));
+    if (lengths.length === 0) return null;
+    const minLen = Math.min(...lengths);
+    const maxLen = Math.max(...lengths);
+    if (footLengthCm <= maxLen + 1) {
+      return { fit: 'good', text: `Your saved foot length (${footLengthCm} cm) fits this sock's length comfortably.` };
+    }
+    return {
+      fit: 'snug',
+      text: `Your saved foot length (${footLengthCm} cm) is longer than this sock's relaxed length (${minLen}-${maxLen} cm) - stretch-knit usually still fits, but it may feel snug.`,
+    };
+  }
+
+  if (parsed.kind === 'footwear' && parsed.tokens.length > 0) {
+    let closest = null;
+    let closestDiff = Infinity;
+    FOOTWEAR_SIZE_CHART.forEach((row) => {
+      const diff = Math.abs(Number(row.cm) - footLengthCm);
+      if (diff < closestDiff) {
+        closestDiff = diff;
+        closest = row;
+      }
+    });
+    if (!closest) return null;
+    const available = parsed.tokens.some((t) => euInRange(closest.eu, t));
+    if (available) {
+      return {
+        fit: 'good',
+        text: `Your saved foot length (${footLengthCm} cm) matches EU ${closest.eu} (UK ${closest.uk}), available on this listing.`,
+      };
+    }
+    return {
+      fit: 'unavailable',
+      text: `Your saved foot length (${footLengthCm} cm) matches EU ${closest.eu}, which this listing doesn't currently offer.`,
+    };
+  }
+
+  return null;
+};
