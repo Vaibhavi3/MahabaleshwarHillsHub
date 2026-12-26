@@ -5,7 +5,7 @@ import { getImageUrl } from '../api/axiosConfig';
 const Thumb = ({ src, alt, ready, size }) => (
   <div className={`${size} shrink-0 rounded bg-surface overflow-hidden flex items-center justify-center`}>
     {src ? (
-      <img src={getImageUrl(src)} alt={alt} className="max-h-full max-w-full object-contain" />
+      <img src={getImageUrl(src)} alt={alt} loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
     ) : ready ? (
       <span className="text-[10px] text-muted text-center px-1 leading-tight">Coming soon</span>
     ) : (
