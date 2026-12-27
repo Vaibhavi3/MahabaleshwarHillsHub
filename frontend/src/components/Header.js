@@ -1,35 +1,52 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
-import { FiShoppingBag, FiMenu, FiX, FiLogOut, FiHeart, FiUser, FiSearch, FiPackage } from 'react-icons/fi';
+import { FiShoppingBag, FiMenu, FiX, FiLogOut, FiHeart, FiUser, FiPackage, FiMapPin, FiAward } from 'react-icons/fi';
 import { logout } from '../features/authSlice';
+import { clearWishlist } from '../features/wishlistSlice';
+import { clearSavedForLater } from '../features/savedForLaterSlice';
+import { clearCart } from '../features/cartSlice';
 import { SOCK_SUBCATEGORIES } from '../constants/sockSubcategories';
+import SearchBox from './SearchBox';
+import MegaMenu from './MegaMenu';
+import NotificationBell from './NotificationBell';
+import api from '../api/axiosConfig';
 
 const NAV_LINKS = [
-  { to: '/products?category=socks', label: 'Home Socks', subcategories: SOCK_SUBCATEGORIES },
-  { to: '/products?category=slidders', label: 'Home Slidders' },
-  { to: '/products?category=bags', label: 'Handmade Bags' },
+  { to: '/products?category=socks', label: 'Home Socks', categorySlug: 'socks', subcategories: SOCK_SUBCATEGORIES },
+  { to: '/products?category=slidders', label: 'Home Slidders', categorySlug: 'slidders' },
+  { to: '/products?category=bags', label: 'Handmade Bags', categorySlug: 'bags' },
   { to: '/products', label: 'New Arrivals' },
+  { to: '/gift-cards', label: 'Gift Cards' },
 ];
 
 const Header = () => {
   const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [menu, setMenu] = useState(null);
+  const [menuStatus, setMenuStatus] = useState('loading');
   const { user } = useSelector((state) => state.auth);
   const { items } = useSelector((state) => state.cart);
   const { items: wishlistItems } = useSelector((state) => state.wishlist);
   const dispatch = useDispatch();
-  const navigate = useNavigate();
+
+  useEffect(() => {
+    api
+      .getCategoryMenu()
+      .then((res) => {
+        setMenu(res.data.categories);
+        setMenuStatus('ready');
+      })
+      .catch(() => setMenuStatus('error'));
+  }, []);
 
   const handleLogout = () => {
     dispatch(logout());
-  };
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (query.trim()) {
-      navigate(`/products?q=${encodeURIComponent(query.trim())}`);
-    }
+    dispatch(clearWishlist());
+    dispatch(clearSavedForLater());
+    // So the next person to sign in on this browser/device doesn't see
+    // this account's bag - it gets pulled fresh from their own account
+    // (merged with anything local) right after they log in.
+    dispatch(clearCart());
   };
 
   return (
@@ -47,22 +64,19 @@ const Header = () => {
 
           <nav className="hidden lg:flex items-center gap-6 shrink-0">
             {NAV_LINKS.map((link) =>
-              link.subcategories ? (
+              link.categorySlug ? (
                 <div key={link.label} className="relative group py-3 -my-3">
                   <Link to={link.to} className="nav-link whitespace-nowrap">
                     {link.label}
                   </Link>
-                  <div className="hidden group-hover:block absolute top-full left-0 bg-white border border-gray-200 rounded shadow-lg py-2 min-w-[160px] z-50">
-                    {link.subcategories.map((sub) => (
-                      <Link
-                        key={sub.slug}
-                        to={`/products?category=socks&subcategory=${sub.slug}`}
-                        className="block px-4 py-2 text-sm text-ink hover:bg-surface hover:text-brand whitespace-nowrap"
-                      >
-                        {sub.label}
-                      </Link>
-                    ))}
-                  </div>
+                  <MegaMenu
+                    categorySlug={link.categorySlug}
+                    categoryLabel={link.label}
+                    categoryTo={link.to}
+                    subcategories={link.subcategories}
+                    menu={menu}
+                    status={menuStatus}
+                  />
                 </div>
               ) : (
                 <Link key={link.label} to={link.to} className="nav-link whitespace-nowrap">
@@ -72,26 +86,15 @@ const Header = () => {
             )}
           </nav>
 
-          <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 max-w-xl">
-            <div className="flex items-center w-full bg-surface rounded px-4 py-2.5 gap-3">
-              <FiSearch className="text-muted text-lg shrink-0" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search for socks, slidders, bags..."
-                className="bg-transparent w-full text-sm outline-none placeholder:text-muted"
-              />
-            </div>
-          </form>
+          <SearchBox className="hidden md:flex flex-1 max-w-xl" />
 
           <div className="flex items-center gap-5 ml-auto shrink-0">
             {user ? (
               <div className="hidden sm:flex items-center gap-4">
-                <div className="flex flex-col items-center text-ink">
+                <Link to="/account" className="flex flex-col items-center text-ink hover:text-brand transition-colors">
                   <FiUser className="text-xl" />
                   <span className="text-[11px] font-semibold uppercase mt-0.5">{user.username}</span>
-                </div>
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="flex flex-col items-center text-ink hover:text-brand transition-colors"
@@ -111,6 +114,22 @@ const Header = () => {
               <FiPackage className="text-xl" />
               <span className="text-[11px] font-semibold uppercase mt-0.5">Orders</span>
             </Link>
+
+            {user && (
+              <Link to="/addresses" className="hidden sm:flex flex-col items-center text-ink hover:text-brand transition-colors">
+                <FiMapPin className="text-xl" />
+                <span className="text-[11px] font-semibold uppercase mt-0.5">Address</span>
+              </Link>
+            )}
+
+            {user && (
+              <Link to="/rewards" className="hidden sm:flex flex-col items-center text-ink hover:text-brand transition-colors">
+                <FiAward className="text-xl" />
+                <span className="text-[11px] font-semibold uppercase mt-0.5">Rewards</span>
+              </Link>
+            )}
+
+            {user && <NotificationBell />}
 
             <Link to="/wishlist" className="relative flex flex-col items-center text-ink hover:text-brand transition-colors">
               <FiHeart className="text-xl" />
@@ -141,18 +160,7 @@ const Header = () => {
           </div>
         </div>
 
-        <form onSubmit={handleSearchSubmit} className="md:hidden pb-3">
-          <div className="flex items-center w-full bg-surface rounded px-4 py-2.5 gap-3">
-            <FiSearch className="text-muted text-lg shrink-0" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for socks, slidders, bags..."
-              className="bg-transparent w-full text-sm outline-none placeholder:text-muted"
-            />
-          </div>
-        </form>
+        <SearchBox className="md:hidden pb-3" />
       </div>
 
       {isOpen && (
@@ -165,25 +173,66 @@ const Header = () => {
                 </Link>
                 {link.subcategories && (
                   <div className="flex flex-col gap-2 pl-4 mt-2">
-                    {link.subcategories.map((sub) => (
-                      <Link
-                        key={sub.slug}
-                        to={`/products?category=socks&subcategory=${sub.slug}`}
-                        className="text-sm text-muted hover:text-brand"
-                        onClick={() => setIsOpen(false)}
-                      >
-                        {sub.label}
-                      </Link>
-                    ))}
+                    {link.subcategories.map((sub) => {
+                      const subCount = menu?.[link.categorySlug]?.subcategories?.[sub.slug]?.product_count || 0;
+                      return (
+                        <Link
+                          key={sub.slug}
+                          to={`/products?category=socks&subcategory=${sub.slug}`}
+                          className="text-sm text-muted hover:text-brand flex items-center justify-between"
+                          onClick={() => setIsOpen(false)}
+                        >
+                          <span>{sub.label}</span>
+                          {menuStatus === 'ready' && (
+                            <span className="text-xs">{subCount > 0 ? subCount : 'Soon'}</span>
+                          )}
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>
             ))}
-            {user && (
-              <Link to="/orders" className="nav-link" onClick={() => setIsOpen(false)}>
-                Orders
-              </Link>
-            )}
+            <div className="border-t border-gray-200 pt-4 flex flex-col gap-3">
+              {user ? (
+                <>
+                  <p className="text-sm text-muted">
+                    Signed in as <span className="font-semibold text-ink">{user.username}</span>
+                  </p>
+                  <Link to="/account" className="nav-link" onClick={() => setIsOpen(false)}>
+                    My Account
+                  </Link>
+                  <Link to="/orders" className="nav-link" onClick={() => setIsOpen(false)}>
+                    Orders
+                  </Link>
+                  <Link to="/addresses" className="nav-link" onClick={() => setIsOpen(false)}>
+                    Addresses
+                  </Link>
+                  <Link to="/rewards" className="nav-link" onClick={() => setIsOpen(false)}>
+                    Hills Rewards
+                  </Link>
+                  <button
+                    onClick={() => {
+                      handleLogout();
+                      setIsOpen(false);
+                    }}
+                    className="flex items-center gap-2 text-sm font-semibold uppercase text-ink hover:text-brand w-fit"
+                  >
+                    <FiLogOut />
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to="/auth"
+                  className="flex items-center gap-2 text-sm font-semibold uppercase text-ink hover:text-brand w-fit"
+                  onClick={() => setIsOpen(false)}
+                >
+                  <FiUser />
+                  Login / Register
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       )}

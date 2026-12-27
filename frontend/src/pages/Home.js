@@ -2,8 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { getImageUrl } from '../api/axiosConfig';
 import ProductCard from '../components/ProductCard';
+import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
+import RecentlyViewed from '../components/RecentlyViewed';
+import RecommendedForYou from '../components/RecommendedForYou';
+import CollectionsRail from '../components/CollectionsRail';
+import StyleFinderModal from '../components/StyleFinderModal';
+import MyStyleRail from '../components/MyStyleRail';
+import FlashSaleBanner from '../components/FlashSaleBanner';
 import toast from 'react-hot-toast';
-import { FiTruck, FiRefreshCw, FiShield, FiHeart } from 'react-icons/fi';
+import { FiTruck, FiRefreshCw, FiShield, FiHeart, FiCompass } from 'react-icons/fi';
+import heroHills from '../assets/hero-hills.jpg';
 
 const CATEGORIES = [
   { slug: 'socks', label: 'Home Socks' },
@@ -39,14 +47,15 @@ const Home = () => {
   const [categoryThumbs, setCategoryThumbs] = useState({});
   const [loading, setLoading] = useState(true);
   const [catalogSize, setCatalogSize] = useState(null);
+  const [styleFinderOpen, setStyleFinderOpen] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       try {
         const [bestsellersRes, newArrivalsRes, countRes, ...categoryResponses] = await Promise.all([
-          api.getProducts(0, 8),
-          api.getProducts(8, 8),
-          api.getProductsCount(),
+          api.getBestsellers(8),
+          api.getProducts(0, 8, null, null, true),
+          api.getProductsCount(null, null, true),
           ...CATEGORIES.map((cat) => api.getProducts(0, 1, cat.slug)),
         ]);
         setBestsellers(bestsellersRes.data);
@@ -72,28 +81,38 @@ const Home = () => {
 
   return (
     <div className="bg-white">
-      <section className="bg-gradient-to-r from-ink to-[#3d4159] text-white">
-        <div className="container mx-auto px-4 py-16 md:py-24 text-center">
+      <div className="container mx-auto px-4 pt-3">
+        <FlashSaleBanner />
+      </div>
+      <section
+        className="relative bg-ink text-white bg-cover bg-center"
+        style={{ backgroundImage: `url(${heroHills})` }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/70 to-ink/40" />
+        <div className="relative container mx-auto px-4 py-16 md:py-24 text-center">
           <p className="uppercase tracking-[0.3em] text-brand-light font-bold text-sm mb-3">
             Winter Comfort Edit
           </p>
-          <h1 className="text-4xl md:text-6xl font-extrabold mb-4 leading-tight">
+          <h1 className="text-4xl md:text-6xl font-extrabold mb-4 leading-tight drop-shadow-md">
             Cozy Feet, All Season
           </h1>
-          <p className="text-base md:text-lg text-gray-300 mb-8 max-w-2xl mx-auto">
+          <p className="text-base md:text-lg text-gray-200 mb-8 max-w-2xl mx-auto drop-shadow">
             Handmade socks, slidders &amp; bags crafted by Mahabaleshwar artisans - soft, colourful,
             made to last.
           </p>
           <Link to="/products" className="btn-primary text-base px-10 py-3.5 inline-block">
             Shop Now
           </Link>
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-8 text-xs md:text-sm font-semibold uppercase tracking-wide text-gray-300">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-8 text-xs md:text-sm font-semibold uppercase tracking-wide text-gray-200">
             {catalogSize > 0 && <span>{catalogSize}+ Handmade Designs</span>}
-            <span className="hidden sm:inline text-gray-500">•</span>
+            <span className="hidden sm:inline text-gray-400">•</span>
             <span>Pan-India Delivery</span>
-            <span className="hidden sm:inline text-gray-500">•</span>
+            <span className="hidden sm:inline text-gray-400">•</span>
             <span>Secure Checkout</span>
           </div>
+          <p className="relative text-[10px] text-gray-400 mt-10">
+            Backdrop: the Mahabaleshwar hills &mdash; photo by Vinayaraj, Wikimedia Commons, CC BY-SA 4.0
+          </p>
         </div>
       </section>
 
@@ -139,6 +158,26 @@ const Home = () => {
         </div>
       </section>
 
+      <section className="container mx-auto px-4 pb-4">
+        <button
+          onClick={() => setStyleFinderOpen(true)}
+          className="w-full flex items-center justify-between gap-4 bg-ink text-white rounded-lg px-6 py-5 text-left hover:bg-ink/90 transition-colors"
+        >
+          <span className="flex items-center gap-3">
+            <FiCompass className="text-brand-light shrink-0" size={24} />
+            <span>
+              <span className="block font-extrabold">Not sure what to pick?</span>
+              <span className="block text-sm text-gray-300">Answer a few quick questions to find your style</span>
+            </span>
+          </span>
+          <span className="text-brand-light font-bold text-sm uppercase whitespace-nowrap">Find My Style &rarr;</span>
+        </button>
+      </section>
+
+      <CollectionsRail />
+
+      <RecentlyViewed />
+
       <section className="bg-surface">
         <div className="container mx-auto px-4 py-12">
           <h2 className="text-xl md:text-2xl font-extrabold mb-8 text-ink text-center">Why You&rsquo;ll Love It</h2>
@@ -179,7 +218,7 @@ const Home = () => {
           </Link>
         </div>
         {loading ? (
-          <div className="text-center text-muted py-12">Loading...</div>
+          <ProductGridSkeleton count={8} className="md:grid-cols-3 lg:grid-cols-4" />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 items-start">
             {bestsellers.map((product) => (
@@ -197,7 +236,7 @@ const Home = () => {
           </Link>
         </div>
         {loading ? (
-          <div className="text-center text-muted py-12">Loading...</div>
+          <ProductGridSkeleton count={8} className="md:grid-cols-3 lg:grid-cols-4" />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 items-start">
             {newArrivals.map((product) => (
@@ -206,6 +245,14 @@ const Home = () => {
           </div>
         )}
       </section>
+
+      <MyStyleRail />
+
+      <div className="border-t border-gray-100">
+        <RecommendedForYou />
+      </div>
+
+      {styleFinderOpen && <StyleFinderModal onClose={() => setStyleFinderOpen(false)} />}
     </div>
   );
 };

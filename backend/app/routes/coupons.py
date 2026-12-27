@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -60,10 +61,73 @@ def validate_coupon(
     )
 
 
+@router.get("/coupons/active", response_model=list[schemas.CouponPublicResponse])
+def list_active_coupons(db: Session = Depends(get_db)):
+    """Public "Available Offers" listing, Myntra/Nykaa/Ajio-style: lets a
+    shopper discover and apply a live coupon without already knowing its
+    code from somewhere else. Excludes coupons that are inactive, expired,
+    or have hit their usage limit."""
+    now = datetime.now(timezone.utc)
+    candidates = (
+        db.query(models.Coupon)
+        .filter(models.Coupon.is_active.is_(True))
+        .order_by(models.Coupon.discount_value.desc())
+        .all()
+    )
+    active = []
+    for coupon in candidates:
+        if coupon.expires_at:
+            expires_at = coupon.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at < now:
+                continue
+        if coupon.usage_limit is not None and coupon.used_count >= coupon.usage_limit:
+            continue
+        active.append(coupon)
+    return active
+
+
+@router.get("/coupons/featured", response_model=Optional[schemas.FeaturedCouponResponse])
+def get_featured_coupon(db: Session = Depends(get_db)):
+    """The current site-wide "Flash Sale" for the homepage/PLP countdown
+    banner, inspired by Myntra EORS's live "Early Access Starts In"
+    countdown. Returns null when nothing is featured, the featured coupon
+    isn't active, it has no real expiry to count down to, or that expiry
+    has already passed - the banner never shows a deadline that isn't
+    real or has already been missed."""
+    now = datetime.now(timezone.utc)
+    coupon = (
+        db.query(models.Coupon)
+        .filter(models.Coupon.is_featured.is_(True), models.Coupon.is_active.is_(True))
+        .first()
+    )
+    if not coupon or not coupon.expires_at:
+        return None
+
+    expires_at = coupon.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < now:
+        return None
+    if coupon.usage_limit is not None and coupon.used_count >= coupon.usage_limit:
+        return None
+    return coupon
+
+
 @router.get("/coupons", response_model=list[schemas.CouponResponse])
 def list_coupons(db: Session = Depends(get_db), _admin: models.User = Depends(get_current_admin_user)):
     """List all coupons (Admin only)"""
     return db.query(models.Coupon).order_by(models.Coupon.created_at.desc()).all()
+
+
+def _unfeature_other_coupons(db: Session, keep_id: Optional[int]) -> None:
+    """Only one coupon is ever the featured "Flash Sale" at a time, so the
+    countdown banner is never ambiguous about which offer it's for."""
+    query = db.query(models.Coupon).filter(models.Coupon.is_featured.is_(True))
+    if keep_id is not None:
+        query = query.filter(models.Coupon.id != keep_id)
+    query.update({models.Coupon.is_featured: False}, synchronize_session=False)
 
 
 @router.post("/coupons", response_model=schemas.CouponResponse)
@@ -79,6 +143,9 @@ def create_coupon(
 
     db_coupon = models.Coupon(**{**coupon.dict(), "code": coupon.code.strip().upper()})
     db.add(db_coupon)
+    if db_coupon.is_featured:
+        db.flush()
+        _unfeature_other_coupons(db, db_coupon.id)
     db.commit()
     db.refresh(db_coupon)
     return db_coupon
@@ -98,6 +165,9 @@ def update_coupon(
 
     for key, value in coupon_update.dict(exclude_unset=True).items():
         setattr(db_coupon, key, value)
+
+    if coupon_update.is_featured:
+        _unfeature_other_coupons(db, db_coupon.id)
 
     db.commit()
     db.refresh(db_coupon)

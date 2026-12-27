@@ -10,15 +10,17 @@ const COLUMNS = [
       { label: 'Home Slidders', to: '/products?category=slidders' },
       { label: 'Handmade Bags', to: '/products?category=bags' },
       { label: 'New Arrivals', to: '/products' },
+      { label: 'Gift Cards', to: '/gift-cards' },
     ],
   },
   {
     title: 'Customer Policies',
     links: [
-      { label: 'Contact Us', to: '#' },
-      { label: 'FAQ', to: '#' },
-      { label: 'Shipping Info', to: '#' },
-      { label: 'Returns & Exchange', to: '#' },
+      { label: 'Contact Us', to: '/help' },
+      { label: 'FAQ', to: '/help' },
+      { label: 'Shipping Info', to: '/help' },
+      { label: 'Returns & Exchange', to: '/help' },
+      { label: 'Track Your Order', to: '/track-order' },
     ],
   },
   {
