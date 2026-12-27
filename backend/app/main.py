@@ -3,6 +3,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from app.database import engine, Base
 from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, pincode
 import logging
@@ -13,6 +14,23 @@ logger = logging.getLogger(__name__)
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
+
+# create_all() above only creates missing tables - it never ALTERs an
+# existing table to add a column, so columns added after a table's first
+# deploy need a one-off ADD COLUMN here. Each statement is IF NOT EXISTS,
+# so this stays a no-op on every startup once applied.
+_PENDING_COLUMN_MIGRATIONS = [
+    "ALTER TABLE coupons ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE reviews ADD COLUMN IF NOT EXISTS fit VARCHAR(20)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS wishlist_share_token VARCHAR(64)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_wishlist_share_token ON users (wishlist_share_token)",
+]
+for _stmt in _PENDING_COLUMN_MIGRATIONS:
+    try:
+        with engine.begin() as _conn:
+            _conn.execute(text(_stmt))
+    except Exception as _exc:
+        logger.warning("Pending column migration skipped (%s): %s", _stmt, _exc)
 
 # Initialize FastAPI app
 app = FastAPI(
