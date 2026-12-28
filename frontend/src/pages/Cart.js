@@ -181,7 +181,7 @@ const Cart = () => {
           {savedItems.map((item) => (
             <div key={item.id} className="flex items-center gap-4 bg-white rounded-lg shadow p-4">
               <img
-                src={getImageUrl(item.image_url) || 'https://via.placeholder.com/100'}
+                src={getImageUrl(item.image_url, 240) || 'https://via.placeholder.com/100'}
                 alt={item.name}
                 className="w-20 h-20 object-contain bg-surface rounded"
               />
@@ -233,7 +233,7 @@ const Cart = () => {
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-4 bg-white rounded-lg shadow p-4">
             <img
-              src={getImageUrl(item.image_url) || 'https://via.placeholder.com/100'}
+              src={getImageUrl(item.image_url, 240) || 'https://via.placeholder.com/100'}
               alt={item.name}
               className="w-20 h-20 object-contain bg-surface rounded"
             />
@@ -262,7 +262,7 @@ const Cart = () => {
                       className="w-8 h-8 rounded border-2 border-brand ring-1 ring-brand-light overflow-hidden bg-surface shrink-0"
                     >
                       <img
-                        src={getImageUrl(item.image_url) || 'https://via.placeholder.com/40'}
+                        src={getImageUrl(item.image_url, 160) || 'https://via.placeholder.com/40'}
                         alt={item.color || item.name}
                         className="w-full h-full object-contain"
                       />
@@ -280,7 +280,7 @@ const Cart = () => {
                         }`}
                       >
                         <img
-                          src={getImageUrl(v.image_url) || 'https://via.placeholder.com/40'}
+                          src={getImageUrl(v.image_url, 160) || 'https://via.placeholder.com/40'}
                           alt={v.color}
                           className="w-full h-full object-contain"
                         />

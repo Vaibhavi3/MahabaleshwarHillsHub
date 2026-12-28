@@ -11,9 +11,19 @@ const ASSET_BASE_URL = API_URL.replace(/\/api\/?$/, '');
 // Product image_url values from the API are backend-relative paths
 // (e.g. /static/products/...) - resolve them against the backend origin,
 // not whatever origin the frontend happens to be served from.
-export const getImageUrl = (path) => {
+//
+// Pass `width` for anything shown smaller than full-size (grid cards,
+// cart/wishlist rows, rails, swatches) to get a resized, cached JPEG from
+// the backend's /thumb route instead of the original 400KB+ photo - every
+// product photo is served full-resolution otherwise, which is the single
+// biggest reason the storefront feels slow to load. Leave width unset for
+// the one full-size image a page actually needs (the PDP hero/zoom).
+export const getImageUrl = (path, width) => {
   if (!path) return null;
   if (/^https?:\/\//.test(path)) return path;
+  if (width && path.startsWith('/static/')) {
+    return `${ASSET_BASE_URL}/thumb${path.slice('/static'.length)}?w=${width}`;
+  }
   return `${ASSET_BASE_URL}${path}`;
 };
 

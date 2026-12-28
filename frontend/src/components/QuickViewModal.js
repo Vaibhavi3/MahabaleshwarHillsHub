@@ -129,7 +129,7 @@ const QuickViewModal = ({ product, onClose }) => {
 
         <div className="bg-surface flex items-center justify-center p-6 sm:p-8">
           <img
-            src={getImageUrl(product.image_url) || 'https://via.placeholder.com/400'}
+            src={getImageUrl(product.image_url, 640) || 'https://via.placeholder.com/400'}
             alt={product.name}
             className="max-w-full max-h-[45vh] sm:max-h-[70vh] w-auto h-auto object-contain"
           />
@@ -174,7 +174,7 @@ const QuickViewModal = ({ product, onClose }) => {
               <div className="flex flex-wrap gap-2">
                 <span className="w-10 h-10 rounded overflow-hidden border-2 border-brand ring-2 ring-brand-light bg-surface shrink-0">
                   <img
-                    src={getImageUrl(product.image_url) || 'https://via.placeholder.com/40'}
+                    src={getImageUrl(product.image_url, 160) || 'https://via.placeholder.com/40'}
                     alt={product.color}
                     loading="lazy"
                     decoding="async"
@@ -190,7 +190,7 @@ const QuickViewModal = ({ product, onClose }) => {
                     className="w-10 h-10 rounded overflow-hidden border-2 border-transparent hover:border-gray-300 bg-surface shrink-0"
                   >
                     <img
-                      src={getImageUrl(v.image_url) || 'https://via.placeholder.com/40'}
+                      src={getImageUrl(v.image_url, 160) || 'https://via.placeholder.com/40'}
                       alt={v.color}
                       loading="lazy"
                       decoding="async"

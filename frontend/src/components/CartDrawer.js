@@ -96,7 +96,7 @@ const CartDrawer = () => {
               {items.map((item) => (
                 <div key={item.id} className="flex gap-3">
                   <img
-                    src={getImageUrl(item.image_url) || 'https://via.placeholder.com/80'}
+                    src={getImageUrl(item.image_url, 160) || 'https://via.placeholder.com/80'}
                     alt={item.name}
                     loading="lazy"
                     decoding="async"

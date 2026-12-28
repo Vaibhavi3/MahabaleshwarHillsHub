@@ -66,6 +66,9 @@ Thumbs.db
 /1345-1168/
 /E-Com Photos/
 /Home Slidders/
+# Generated, resized image cache for /thumb - regenerated on demand, never committed.
+backend/static_thumb_cache/
+
 # Local product-photo/upload working folders (not part of the tracked codebase)
 AI Ecommerce Images by Color/
 AI Image Angle Samples/

@@ -78,7 +78,7 @@ const FrequentlyBoughtTogether = ({ baseProduct, items }) => {
                   }`}
                 >
                   <img
-                    src={getImageUrl(p.image_url) || 'https://via.placeholder.com/80'}
+                    src={getImageUrl(p.image_url, 160) || 'https://via.placeholder.com/80'}
                     alt={p.name}
                     loading="lazy"
                     decoding="async"
