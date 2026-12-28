@@ -32,6 +32,55 @@ for _stmt in _PENDING_COLUMN_MIGRATIONS:
     except Exception as _exc:
         logger.warning("Pending column migration skipped (%s): %s", _stmt, _exc)
 
+# scripts/products_seed.json is the source of truth for new catalogue rows,
+# but it only reaches the database when someone runs `python -m app.seed` by
+# hand - a category added to that file (e.g. Home Sliders) otherwise never
+# reaches a deployed environment. This adds ONLY the rows missing by
+# name+color; it deliberately never touches an existing row, so it can't
+# overwrite stock/price an admin has since edited in the dashboard.
+try:
+    import json
+    from pathlib import Path
+    from app import models
+    from app.database import SessionLocal
+
+    _seed_file = Path(__file__).resolve().parents[2] / "scripts" / "products_seed.json"
+    if _seed_file.exists():
+        _seed_db = SessionLocal()
+        try:
+            _records = json.loads(_seed_file.read_text(encoding="utf-8"))
+            _added = 0
+            for _r in _records:
+                _exists = _seed_db.query(models.Product).filter(
+                    models.Product.name == _r["name"],
+                    models.Product.color == _r["color"],
+                ).first()
+                if _exists:
+                    continue
+                _description = f"{_r['material']} - {_r['size']}" if _r.get("size") else _r["material"]
+                if _r.get("compare_at_price") and _r["compare_at_price"] > _r["price"]:
+                    _description += f" (MRP Rs.{_r['compare_at_price']})"
+                _seed_db.add(models.Product(
+                    name=_r["name"],
+                    description=_description,
+                    price=_r["price"],
+                    stock=_r["stock"],
+                    category=_r["category"],
+                    image_url=_r["image_url"],
+                    color=_r["color"],
+                    size=_r.get("size"),
+                    material=_r.get("material"),
+                    is_featured=_r["sku"] in {"1160", "10001", "10005", "1345"},
+                ))
+                _added += 1
+            if _added:
+                _seed_db.commit()
+                logger.info("Catalogue sync: added %d missing product(s) from seed file", _added)
+        finally:
+            _seed_db.close()
+except Exception:
+    logger.exception("Catalogue seed sync failed")
+
 # Initialize FastAPI app
 app = FastAPI(
     title="Mahabaleshwar Hills Hub API",
