@@ -1,0 +1,14 @@
+WARNING:app.main:Pending column migration skipped (ALTER TABLE coupons ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE): (sqlite3.OperationalError) near "EXISTS": syntax error
+[SQL: ALTER TABLE coupons ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+WARNING:app.main:Pending column migration skipped (ALTER TABLE reviews ADD COLUMN IF NOT EXISTS fit VARCHAR(20)): (sqlite3.OperationalError) near "EXISTS": syntax error
+[SQL: ALTER TABLE reviews ADD COLUMN IF NOT EXISTS fit VARCHAR(20)]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+WARNING:app.main:Pending column migration skipped (ALTER TABLE users ADD COLUMN IF NOT EXISTS wishlist_share_token VARCHAR(64)): (sqlite3.OperationalError) near "EXISTS": syntax error
+[SQL: ALTER TABLE users ADD COLUMN IF NOT EXISTS wishlist_share_token VARCHAR(64)]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+INFO:     Started server process [20772]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:54151 - "GET /health HTTP/1.1" 200 OK
