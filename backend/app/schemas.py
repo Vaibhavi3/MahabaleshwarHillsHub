@@ -38,6 +38,7 @@ class UserResponse(UserBase):
     is_active: bool
     is_admin: bool
     loyalty_points: int = 0
+    wallet_balance: float = 0
     preferred_vibe: Optional[str] = None
     created_at: datetime
 
@@ -243,6 +244,7 @@ class OrderCreate(BaseModel):
     coupon_code: Optional[str] = None
     redeem_points: int = Field(0, ge=0)
     gift_card_code: Optional[str] = None
+    wallet_amount_used: float = Field(0, ge=0)
     is_gift: bool = False
     gift_message: Optional[str] = Field(None, max_length=300)
     # "Buy Now" checkout: an explicit item list that bypasses the account
@@ -289,6 +291,7 @@ class OrderResponse(BaseModel):
     points_earned: int = 0
     gift_card_code: Optional[str] = None
     gift_card_amount: float = 0
+    wallet_amount_used: float = 0
     is_gift: bool = False
     gift_message: Optional[str] = None
     refunded_amount: float = 0
@@ -798,6 +801,19 @@ class LoyaltyTransactionResponse(BaseModel):
     id: int
     order_id: Optional[int] = None
     points: int
+    reason: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class WalletBalanceResponse(BaseModel):
+    balance: float
+
+class WalletTransactionResponse(BaseModel):
+    id: int
+    order_id: Optional[int] = None
+    amount: float
     reason: str
     created_at: datetime
 

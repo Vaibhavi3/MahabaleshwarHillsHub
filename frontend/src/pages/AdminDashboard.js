@@ -716,6 +716,11 @@ const AdminDashboard = () => {
                       : `via ${order.payment_method}`}
                   </p>
                 )}
+                {order.payment_status === 'refunded_to_wallet' && (
+                  <p className="text-xs text-emerald-700 font-semibold mt-1">
+                    ₹{order.total_amount.toFixed(2)} credited to customer's Hills Wallet instead of a gateway refund
+                  </p>
+                )}
                 {order.payment_status === 'refund_failed' && (
                   <p className="text-xs text-red-600 font-semibold mt-1">
                     Automatic refund failed - refund this order manually via the {order.payment_method} dashboard
@@ -769,6 +774,11 @@ const AdminDashboard = () => {
                   <p className="text-sm text-emerald-700 font-semibold">
                     ₹{r.refund_amount.toFixed(2)} refunded{' '}
                     {r.store_credit_code ? `as store credit (code ${r.store_credit_code})` : ''}
+                  </p>
+                )}
+                {r.request_type === 'return' && r.refund_status === 'refunded_to_wallet' && (
+                  <p className="text-sm text-emerald-700 font-semibold">
+                    ₹{r.refund_amount.toFixed(2)} credited to customer's Hills Wallet
                   </p>
                 )}
                 {r.request_type === 'return' && r.refund_status === 'failed' && (

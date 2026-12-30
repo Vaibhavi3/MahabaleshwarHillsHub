@@ -21,6 +21,7 @@ const QUICK_LINKS = [
   { to: '/addresses', label: 'Addresses', icon: FiMapPin },
   { to: '/wishlist', label: 'Wishlist', icon: FiHeart },
   { to: '/rewards', label: 'Hills Rewards', icon: FiAward },
+  { to: '/wallet', label: 'Hills Wallet', icon: FiCreditCard },
   { to: '/gift-cards', label: 'Gift Cards', icon: FiGift },
   { to: '/help', label: 'Help & Support', icon: FiLifeBuoy },
 ];
