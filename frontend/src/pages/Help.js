@@ -202,7 +202,7 @@ const Help = () => {
         <h2 className="text-lg font-extrabold text-ink mb-1">Still need help?</h2>
         <p className="text-sm text-muted mb-5">
           {user
-            ? "Tell us what's going on and we'll get back to you by email."
+            ? "For anything that needs a longer look - returns, payment issues, order problems - raise a ticket below and we'll get back to you by email."
             : 'Login to raise a ticket - this way we can tie it to your account and orders.'}
         </p>
         <form onSubmit={handleSubmit} className="border border-gray-200 rounded p-4 space-y-3 max-w-xl">
