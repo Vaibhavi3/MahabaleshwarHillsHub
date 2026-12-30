@@ -11,6 +11,7 @@ import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import SupportChatWidget from './components/SupportChatWidget';
 import CompareBar from './components/CompareBar';
+import InstallAppBanner from './components/InstallAppBanner';
 // Home is the landing page almost every visit starts on, so it stays in
 // the main bundle. Everything else is split into its own chunk and only
 // downloaded once a shopper actually navigates there - the homepage (and
@@ -97,6 +98,7 @@ function App() {
 
   return (
     <div className="flex flex-col min-h-screen">
+      <InstallAppBanner />
       <Header />
       <main className="flex-grow">
         <Suspense fallback={<RouteFallback />}>
