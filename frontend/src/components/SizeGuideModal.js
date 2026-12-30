@@ -1,11 +1,101 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FiX, FiMaximize, FiGrid } from 'react-icons/fi';
-import { parseProductSize, FOOTWEAR_SIZE_CHART, KIDS_AGE_CHART, euInRange } from '../utils/sizeGuide';
+import { useDispatch, useSelector } from 'react-redux';
+import toast from 'react-hot-toast';
+import { FiX, FiMaximize, FiGrid, FiUser, FiCheck } from 'react-icons/fi';
+import api from '../api/axiosConfig';
+import { updateUserInfo } from '../features/authSlice';
+import { parseProductSize, FOOTWEAR_SIZE_CHART, KIDS_AGE_CHART, euInRange, fitVerdict } from '../utils/sizeGuide';
 
 const Disclaimer = ({ children }) => (
   <p className="text-xs text-muted italic mt-4">{children}</p>
 );
+
+const FitProfileBox = ({ parsed }) => {
+  const dispatch = useDispatch();
+  const { user } = useSelector((state) => state.auth);
+  const [value, setValue] = useState(user?.foot_length_cm || '');
+  const [editing, setEditing] = useState(!user?.foot_length_cm);
+  const [saving, setSaving] = useState(false);
+
+  if (!user) {
+    return (
+      <div className="bg-surface rounded-lg px-4 py-3 mb-4 text-xs text-muted flex items-center gap-2">
+        <FiUser size={14} /> Log in to save your foot length and see your fit on every product.
+      </div>
+    );
+  }
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    const cm = parseFloat(value);
+    if (!cm || cm < 5 || cm > 40) {
+      toast.error('Enter a foot length between 5 and 40 cm');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data } = await api.updateProfile(user.id, { foot_length_cm: cm });
+      dispatch(updateUserInfo(data));
+      setEditing(false);
+      toast.success('Saved - we’ll use this on every product page');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Could not save your fit profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <form onSubmit={handleSave} className="bg-surface rounded-lg px-4 py-3 mb-4">
+        <p className="text-xs font-bold text-ink uppercase mb-2">Your Fit Profile</p>
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            type="number"
+            step="0.1"
+            min="5"
+            max="40"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="e.g. 24"
+            className="border border-gray-300 rounded px-2 py-1.5 text-sm w-24"
+          />
+          <span className="text-xs text-muted">cm foot length</span>
+          <button type="submit" disabled={saving} className="btn-primary text-xs px-3 py-1.5 disabled:opacity-50">
+            {saving ? 'Saving...' : 'Save'}
+          </button>
+          {user?.foot_length_cm ? (
+            <button type="button" onClick={() => setEditing(false)} className="text-xs text-muted underline">
+              Cancel
+            </button>
+          ) : null}
+        </div>
+        <p className="text-xs text-muted mt-2">
+          Measure using the "How to Measure" tab, then save it once - we'll show your fit on every product.
+        </p>
+      </form>
+    );
+  }
+
+  const verdict = fitVerdict(parsed, user.foot_length_cm);
+
+  return (
+    <div className="bg-surface rounded-lg px-4 py-3 mb-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-bold text-ink uppercase flex items-center gap-1">
+          <FiCheck className="text-brand" /> Your foot length: {user.foot_length_cm} cm
+        </p>
+        <button type="button" onClick={() => setEditing(true)} className="text-xs text-brand font-bold uppercase hover:underline">
+          Edit
+        </button>
+      </div>
+      {verdict && (
+        <p className={`text-xs mt-2 ${verdict.fit === 'good' ? 'text-emerald-700' : 'text-ink'}`}>{verdict.text}</p>
+      )}
+    </div>
+  );
+};
 
 const HowToMeasure = ({ kind }) => {
   if (kind === 'sock') {
@@ -204,6 +294,9 @@ const SizeGuideModal = ({ product, onClose }) => {
         </div>
 
         <div className="p-6">
+          {tab === 'chart' && (parsed.kind === 'footwear' || parsed.kind === 'sock') && (
+            <FitProfileBox parsed={parsed} />
+          )}
           {tab === 'chart' ? (
             parsed.kind === 'footwear' ? (
               <FootwearChart tokens={parsed.tokens} />

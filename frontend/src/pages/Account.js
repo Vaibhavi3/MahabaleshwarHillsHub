@@ -34,6 +34,7 @@ const Account = () => {
     last_name: user?.last_name || '',
     phone: user?.phone || '',
     email: user?.email || '',
+    foot_length_cm: user?.foot_length_cm || '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -82,7 +83,13 @@ const Account = () => {
     e.preventDefault();
     setSavingProfile(true);
     try {
-      const { data } = await api.updateProfile(user.id, profileForm);
+      const payload = { ...profileForm };
+      if (payload.foot_length_cm === '' || payload.foot_length_cm == null) {
+        delete payload.foot_length_cm;
+      } else {
+        payload.foot_length_cm = parseFloat(payload.foot_length_cm);
+      }
+      const { data } = await api.updateProfile(user.id, payload);
       dispatch(updateUserInfo(data));
       toast.success('Profile updated');
     } catch (error) {
@@ -197,6 +204,22 @@ const Account = () => {
                 className="w-full border rounded-lg px-3 py-2 text-sm"
               />
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-muted mb-1">
+              Foot Length (cm) <span className="font-normal normal-case">- for a personal fit check on product pages</span>
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              min="5"
+              max="40"
+              name="foot_length_cm"
+              value={profileForm.foot_length_cm}
+              onChange={handleProfileChange}
+              placeholder="e.g. 24"
+              className="w-full border rounded-lg px-3 py-2 text-sm sm:max-w-[160px]"
+            />
           </div>
           <button type="submit" disabled={savingProfile} className="btn-primary disabled:opacity-50">
             {savingProfile ? 'Saving...' : 'Save Changes'}
