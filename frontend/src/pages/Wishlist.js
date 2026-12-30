@@ -4,7 +4,8 @@ import { useSelector, useDispatch } from 'react-redux';
 import { setWishlistItems, mapWishlistResponse } from '../features/wishlistSlice';
 import { addToCart } from '../features/cartSlice';
 import { openCartDrawer } from '../features/uiSlice';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from '../components/ProductImage';
 import { FiTrash2, FiShoppingBag, FiTrendingDown, FiPlus, FiFolder, FiMoreVertical, FiX, FiEdit2 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import ShareWishlistCard from '../components/ShareWishlistCard';
@@ -376,9 +377,10 @@ const Wishlist = () => {
             return (
               <div key={item.id} className="bg-white">
                 <Link to={`/products/${item.id}`} className="block relative bg-surface overflow-hidden mb-3">
-                  <img
-                    src={getImageUrl(item.image_url) || 'https://via.placeholder.com/300x400'}
+                  <ProductImage
+                    src={item.image_url}
                     alt={item.name}
+                    placeholder="https://via.placeholder.com/300x400"
                     className="w-full h-auto block"
                   />
                   {droppedBy > 0 && (

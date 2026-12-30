@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
 import ProductCard from '../components/ProductCard';
+import ProductImage from '../components/ProductImage';
 import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import RecentlyViewed from '../components/RecentlyViewed';
 import RecommendedForYou from '../components/RecommendedForYou';
@@ -140,8 +141,8 @@ const Home = () => {
               className="group relative rounded-lg overflow-hidden aspect-[4/3] bg-surface"
             >
               {categoryThumbs[cat.slug] && (
-                <img
-                  src={getImageUrl(categoryThumbs[cat.slug])}
+                <ProductImage
+                  src={categoryThumbs[cat.slug]}
                   alt={cat.label}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />

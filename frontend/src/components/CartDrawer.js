@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { removeFromCart, updateCartItem } from '../features/cartSlice';
 import { closeCartDrawer } from '../features/uiSlice';
-import { getImageUrl } from '../api/axiosConfig';
+import ProductImage from './ProductImage';
 import { FiX, FiTrash2, FiMinus, FiPlus, FiTruck, FiShoppingBag } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 
@@ -95,11 +95,12 @@ const CartDrawer = () => {
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               {items.map((item) => (
                 <div key={item.id} className="flex gap-3">
-                  <img
-                    src={getImageUrl(item.image_url) || 'https://via.placeholder.com/80'}
+                  <ProductImage
+                    src={item.image_url}
                     alt={item.name}
                     loading="lazy"
                     decoding="async"
+                    placeholder="https://via.placeholder.com/80"
                     className="w-16 h-16 object-contain bg-surface rounded shrink-0"
                   />
                   <div className="flex-1 min-w-0">

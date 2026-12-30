@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import api, { getImageUrl } from '../api/axiosConfig';
+import ProductImage from '../components/ProductImage';
 import { useDispatch, useSelector } from 'react-redux';
 import { addToCart } from '../features/cartSlice';
 import { openCartDrawer } from '../features/uiSlice';
@@ -384,9 +385,10 @@ const ProductDetail = () => {
                   title={product.color}
                   className="w-14 h-14 rounded-lg overflow-hidden border-2 border-brand ring-2 ring-brand-light bg-surface"
                 >
-                  <img
-                    src={getImageUrl(product.image_url) || 'https://via.placeholder.com/60'}
+                  <ProductImage
+                    src={product.image_url}
                     alt={product.color}
+                    placeholder="https://via.placeholder.com/60"
                     className="w-full h-full object-contain"
                   />
                 </Link>
@@ -397,9 +399,10 @@ const ProductDetail = () => {
                     title={v.color}
                     className="w-14 h-14 rounded-lg overflow-hidden border-2 border-transparent hover:border-gray-300 bg-surface"
                   >
-                    <img
-                      src={getImageUrl(v.image_url) || 'https://via.placeholder.com/60'}
+                    <ProductImage
+                      src={v.image_url}
                       alt={v.color}
+                      placeholder="https://via.placeholder.com/60"
                       className="w-full h-full object-contain"
                     />
                   </Link>

@@ -47,6 +47,16 @@ def seed_products(db):
             color=r["color"],
             size=r.get("size"),
             material=r.get("material"),
+            # The raw catalogue's `sku` is already shared across every colour
+            # of the same design (see products_seed.json) - that's exactly
+            # the family key parent_sku is for (grid/PDP colour swatches,
+            # bestseller grouping, cart colour-swap). This field was never
+            # being set here, which is why those features show no colours
+            # anywhere this seed file is the source of truth; scripts/
+            # migrate_backfill_parent_sku.py backfills it for a DB that was
+            # already seeded before this fix. Deliberately not `sku` itself
+            # (unique per row) - r["sku"] repeats across colours on purpose.
+            parent_sku=r.get("sku"),
             is_featured=r["sku"] in FEATURED_SKUS,
         )
 

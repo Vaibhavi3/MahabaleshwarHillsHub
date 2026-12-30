@@ -12,6 +12,11 @@
 # broke Render deploys once the repo's LFS content grew past 1GB/month.
 backend/static/products/** -filter -diff -merge -text
 
+# Same reasoning, same Render deploy risk - these are the generated
+# thumbnails (scripts/generate_product_thumbnails.py) of the photos
+# above, smaller still.
+backend/static/products_thumb/** -filter -diff -merge -text
+
 # Same reasoning applies to frontend build assets (e.g. the homepage
 # hero image): Vercel's build environment does not smudge Git LFS
 # pointers back into real files, so an LFS-tracked asset here silently

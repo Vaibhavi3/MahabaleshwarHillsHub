@@ -11,7 +11,8 @@ import {
   removeCoupon,
 } from '../features/cartSlice';
 import { setSavedForLaterItems, mapSavedForLaterResponse } from '../features/savedForLaterSlice';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from '../components/ProductImage';
 import OffersList from '../components/OffersList';
 import RecommendedForYou from '../components/RecommendedForYou';
 import { FiTrash2, FiTag, FiX, FiTruck, FiShield, FiPackage, FiBookmark, FiShoppingBag } from 'react-icons/fi';
@@ -180,9 +181,10 @@ const Cart = () => {
         <div className="space-y-4">
           {savedItems.map((item) => (
             <div key={item.id} className="flex items-center gap-4 bg-white rounded-lg shadow p-4">
-              <img
-                src={getImageUrl(item.image_url) || 'https://via.placeholder.com/100'}
+              <ProductImage
+                src={item.image_url}
                 alt={item.name}
+                placeholder="https://via.placeholder.com/100"
                 className="w-20 h-20 object-contain bg-surface rounded"
               />
               <div className="flex-1">
@@ -232,9 +234,10 @@ const Cart = () => {
       <div className="space-y-4 mb-8">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-4 bg-white rounded-lg shadow p-4">
-            <img
-              src={getImageUrl(item.image_url) || 'https://via.placeholder.com/100'}
+            <ProductImage
+              src={item.image_url}
               alt={item.name}
+              placeholder="https://via.placeholder.com/100"
               className="w-20 h-20 object-contain bg-surface rounded"
             />
             <div className="flex-1">
@@ -261,9 +264,10 @@ const Cart = () => {
                       title={item.color || 'Current colour'}
                       className="w-8 h-8 rounded border-2 border-brand ring-1 ring-brand-light overflow-hidden bg-surface shrink-0"
                     >
-                      <img
-                        src={getImageUrl(item.image_url) || 'https://via.placeholder.com/40'}
+                      <ProductImage
+                        src={item.image_url}
                         alt={item.color || item.name}
+                        placeholder="https://via.placeholder.com/40"
                         className="w-full h-full object-contain"
                       />
                     </div>
@@ -279,9 +283,10 @@ const Cart = () => {
                             : 'opacity-40 cursor-not-allowed border-transparent'
                         }`}
                       >
-                        <img
-                          src={getImageUrl(v.image_url) || 'https://via.placeholder.com/40'}
+                        <ProductImage
+                          src={v.image_url}
                           alt={v.color}
+                          placeholder="https://via.placeholder.com/40"
                           className="w-full h-full object-contain"
                         />
                       </button>

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FiX, FiStar, FiCamera } from 'react-icons/fi';
 import toast from 'react-hot-toast';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from './ProductImage';
 
 const MAX_REVIEW_PHOTOS = 4;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -126,9 +127,10 @@ const RateReviewModal = ({ item, orderNumber, onClose, onSubmitted }) => {
         </div>
 
         <div className="flex items-center gap-3 mb-5 pb-4 border-b border-gray-100">
-          <img
-            src={getImageUrl(item.product_image) || 'https://via.placeholder.com/60'}
+          <ProductImage
+            src={item.product_image}
             alt={item.product_name || 'Product'}
+            placeholder="https://via.placeholder.com/60"
             className="w-12 h-12 object-cover rounded"
           />
           <div className="text-sm">

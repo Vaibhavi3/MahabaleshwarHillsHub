@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FiX } from 'react-icons/fi';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from './ProductImage';
 
 const REASONS = [
   "Size doesn't fit",
@@ -75,9 +76,10 @@ const ReturnRequestModal = ({ order, item, onClose, onSubmitted }) => {
         </div>
 
         <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-          <img
-            src={getImageUrl(item.product_image) || 'https://via.placeholder.com/60'}
+          <ProductImage
+            src={item.product_image}
             alt={item.product_name || 'Product'}
+            placeholder="https://via.placeholder.com/60"
             className="w-12 h-12 object-cover rounded"
           />
           <div className="text-sm">

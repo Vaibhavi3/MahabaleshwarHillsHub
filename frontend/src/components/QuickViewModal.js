@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import api, { getImageUrl } from '../api/axiosConfig';
+import api from '../api/axiosConfig';
+import ProductImage from './ProductImage';
 import { addToCart } from '../features/cartSlice';
 import { openCartDrawer } from '../features/uiSlice';
 import { setWishlistItems, mapWishlistResponse } from '../features/wishlistSlice';
@@ -128,9 +129,11 @@ const QuickViewModal = ({ product, onClose }) => {
         </button>
 
         <div className="bg-surface flex items-center justify-center p-6 sm:p-8">
-          <img
-            src={getImageUrl(product.image_url) || 'https://via.placeholder.com/400'}
+          <ProductImage
+            src={product.image_url}
             alt={product.name}
+            thumb={false}
+            placeholder="https://via.placeholder.com/400"
             className="max-w-full max-h-[45vh] sm:max-h-[70vh] w-auto h-auto object-contain"
           />
         </div>
@@ -173,11 +176,12 @@ const QuickViewModal = ({ product, onClose }) => {
               </p>
               <div className="flex flex-wrap gap-2">
                 <span className="w-10 h-10 rounded overflow-hidden border-2 border-brand ring-2 ring-brand-light bg-surface shrink-0">
-                  <img
-                    src={getImageUrl(product.image_url) || 'https://via.placeholder.com/40'}
+                  <ProductImage
+                    src={product.image_url}
                     alt={product.color}
                     loading="lazy"
                     decoding="async"
+                    placeholder="https://via.placeholder.com/40"
                     className="w-full h-full object-contain"
                   />
                 </span>
@@ -189,11 +193,12 @@ const QuickViewModal = ({ product, onClose }) => {
                     title={v.color}
                     className="w-10 h-10 rounded overflow-hidden border-2 border-transparent hover:border-gray-300 bg-surface shrink-0"
                   >
-                    <img
-                      src={getImageUrl(v.image_url) || 'https://via.placeholder.com/40'}
+                    <ProductImage
+                      src={v.image_url}
                       alt={v.color}
                       loading="lazy"
                       decoding="async"
+                      placeholder="https://via.placeholder.com/40"
                       className="w-full h-full object-contain"
                     />
                   </Link>
