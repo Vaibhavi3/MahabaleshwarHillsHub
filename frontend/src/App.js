@@ -31,6 +31,7 @@ const Orders = lazy(() => import('./pages/Orders'));
 const Account = lazy(() => import('./pages/Account'));
 const Addresses = lazy(() => import('./pages/Addresses'));
 const Rewards = lazy(() => import('./pages/Rewards'));
+const MyReviews = lazy(() => import('./pages/MyReviews'));
 const GiftCards = lazy(() => import('./pages/GiftCards'));
 const Help = lazy(() => import('./pages/Help'));
 const TrackOrder = lazy(() => import('./pages/TrackOrder'));
@@ -148,6 +149,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <Rewards />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-reviews"
+            element={
+              <ProtectedRoute>
+                <MyReviews />
               </ProtectedRoute>
             }
           />
