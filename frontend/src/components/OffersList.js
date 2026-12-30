@@ -58,7 +58,14 @@ const OffersList = ({ onApply, applyingCode, title = 'Available Offers' }) => {
         {coupons.map((c) => (
           <li key={c.code} className="flex items-start justify-between gap-3 text-sm">
             <div>
-              <p className="font-bold text-ink">{c.code}</p>
+              <p className="font-bold text-ink flex items-center gap-2">
+                {c.code}
+                {c.new_customers_only && (
+                  <span className="text-[10px] font-bold uppercase tracking-wide bg-brand text-white px-1.5 py-0.5 rounded">
+                    New customers
+                  </span>
+                )}
+              </p>
               <p className="text-muted">{formatDiscount(c)}</p>
               {c.description && <p className="text-xs text-muted mt-0.5">{c.description}</p>}
             </div>
