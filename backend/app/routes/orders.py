@@ -15,6 +15,7 @@ from app.utils.loyalty import (
     REFERRAL_REFERRER_BONUS_POINTS,
 )
 from app.utils.notifications import notify
+from app.utils.email import notify_admins_new_order, notify_customer_order_shipped
 from datetime import datetime, timezone
 import uuid
 
@@ -206,6 +207,15 @@ def create_order(
         raise HTTPException(status_code=500, detail="Failed to create order")
 
     db.refresh(db_order)
+
+    notify_admins_new_order(
+        order_number=db_order.order_number,
+        customer_name=current_user.username or current_user.email,
+        total_amount=db_order.total_amount,
+        item_count=len(cart_items),
+        shipping_address=db_order.shipping_address,
+    )
+
     return db_order
 
 
@@ -593,6 +603,14 @@ def update_order(
             body=notify_body,
             link="/orders",
         )
+
+        if new_status == "shipped":
+            notify_customer_order_shipped(
+                to_email=order.user.email,
+                order_number=order.order_number,
+                carrier=order.carrier,
+                tracking_number=order.tracking_number,
+            )
 
         # Credit Hills Rewards points the first time an order reaches
         # "delivered" - guarded by points_credited so re-saving the order,
