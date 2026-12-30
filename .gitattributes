@@ -21,3 +21,10 @@ frontend/src/assets/** -filter -diff -merge -text
 # Product catalogue images (website gallery + Amazon image URLs) are served
 # straight from Vercel's CDN, so they must be real files, not LFS pointers.
 frontend/public/catalog/** -filter -diff -merge -text
+
+# PWA manifest icons and favicons live at the public root (not under
+# catalog/) but hit the exact same Vercel-doesn't-smudge-LFS problem, and
+# this session's network policy has no route to lfs.github.com anyway -
+# so they're real files too.
+frontend/public/*.png -filter -diff -merge -text
+frontend/public/*.ico -filter -diff -merge -text
