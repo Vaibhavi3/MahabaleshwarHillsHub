@@ -459,6 +459,23 @@ class ReviewResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class CustomerGalleryPhotoResponse(BaseModel):
+    """One real customer review photo, surfaced across the whole catalogue
+    for the homepage "Loved By Our Customers" gallery - never a stock or
+    fabricated image, always traceable back to the review it came from."""
+    photo_id: int
+    review_id: int
+    product_id: int
+    product_name: str
+    rating: int
+    review_title: Optional[str] = None
+    reviewer_name: str
+    verified_purchase: bool
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
 class ReviewHelpfulResponse(BaseModel):
     helpful_count: int
     voted_helpful: bool

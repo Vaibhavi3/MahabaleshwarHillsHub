@@ -270,6 +270,47 @@ async def upload_review_photos(
     return _to_response(db_review, voted_review_ids)
 
 
+@router.get("/reviews/photos/gallery", response_model=list[schemas.CustomerGalleryPhotoResponse])
+def get_customer_photo_gallery(limit: int = 16, db: Session = Depends(get_db)):
+    """Real customer photos from reviews across every product, for the
+    homepage "Loved By Our Customers" gallery - inspired by Myntra/Nykaa/
+    Ajio/Amazon surfacing customer-uploaded review photos prominently. Only
+    ever pulls from genuine review_photos rows; nothing here is fabricated
+    or stock. Favours highly-rated, verified-purchase reviews first so the
+    gallery leads with its most trustworthy photos, but never invents a
+    rating or purchase that isn't real."""
+    limit = max(1, min(limit, 40))
+    reviews = (
+        db.query(models.Review)
+        .join(models.ReviewPhoto, models.ReviewPhoto.review_id == models.Review.id)
+        .filter(models.Review.rating >= 4)
+        .order_by(
+            models.Review.verified_purchase.desc(),
+            models.Review.rating.desc(),
+            models.Review.created_at.desc(),
+        )
+        .distinct()
+        .limit(limit)
+        .all()
+    )
+
+    return [
+        schemas.CustomerGalleryPhotoResponse(
+            photo_id=review.photos[0].id,
+            review_id=review.id,
+            product_id=review.product_id,
+            product_name=review.product.name,
+            rating=review.rating,
+            review_title=review.title,
+            reviewer_name=_reviewer_name(review.user),
+            verified_purchase=review.verified_purchase,
+            created_at=review.created_at,
+        )
+        for review in reviews
+        if review.photos
+    ]
+
+
 @router.get("/reviews/photos/{photo_id}")
 def get_review_photo(photo_id: int, db: Session = Depends(get_db)):
     """Serve a customer's uploaded review photo by id."""

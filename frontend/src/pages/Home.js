@@ -8,6 +8,7 @@ import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
 import StyleFinderModal from '../components/StyleFinderModal';
 import MyStyleRail from '../components/MyStyleRail';
+import CustomerGallery from '../components/CustomerGallery';
 import FlashSaleBanner from '../components/FlashSaleBanner';
 import toast from 'react-hot-toast';
 import { FiTruck, FiRefreshCw, FiShield, FiHeart, FiCompass } from 'react-icons/fi';
@@ -245,6 +246,10 @@ const Home = () => {
           </div>
         )}
       </section>
+
+      <div className="border-t border-gray-100">
+        <CustomerGallery />
+      </div>
 
       <MyStyleRail />
 
