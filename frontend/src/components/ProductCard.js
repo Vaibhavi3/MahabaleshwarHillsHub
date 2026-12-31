@@ -96,7 +96,7 @@ const ProductCard = ({ product, colourCount = 0 }) => {
     <Link to={`/products/${product.id}`} className="product-card bg-white block group">
       <div className="relative bg-surface overflow-hidden">
         <img
-          src={getImageUrl(product.image_url) || 'https://via.placeholder.com/300x400'}
+          src={getImageUrl(product.image_url, 480) || 'https://via.placeholder.com/300x400'}
           alt={product.name}
           loading="lazy"
           decoding="async"

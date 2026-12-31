@@ -35,7 +35,7 @@ const CompareBar = () => {
               className="relative shrink-0 w-12 h-12 bg-surface rounded border border-gray-200 overflow-hidden"
             >
               <img
-                src={getImageUrl(item.image_url) || 'https://via.placeholder.com/100'}
+                src={getImageUrl(item.image_url, 160) || 'https://via.placeholder.com/100'}
                 alt={item.name}
                 className="w-full h-full object-contain"
               />

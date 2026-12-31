@@ -377,7 +377,7 @@ const Wishlist = () => {
               <div key={item.id} className="bg-white">
                 <Link to={`/products/${item.id}`} className="block relative bg-surface overflow-hidden mb-3">
                   <img
-                    src={getImageUrl(item.image_url) || 'https://via.placeholder.com/300x400'}
+                    src={getImageUrl(item.image_url, 480) || 'https://via.placeholder.com/300x400'}
                     alt={item.name}
                     className="w-full h-auto block"
                   />

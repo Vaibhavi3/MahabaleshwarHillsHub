@@ -307,7 +307,7 @@ const ProductDetail = () => {
                       i === activeImage ? 'border-brand' : 'border-transparent hover:border-gray-300'
                     }`}
                   >
-                    <img src={getImageUrl(src)} alt="" className="w-full h-full object-contain" />
+                    <img src={getImageUrl(src, 160)} alt="" className="w-full h-full object-contain" />
                   </button>
                 ))}
               </div>
@@ -328,7 +328,7 @@ const ProductDetail = () => {
                     i === activeImage ? 'border-brand' : 'border-transparent'
                   }`}
                 >
-                  <img src={getImageUrl(src)} alt="" className="w-full h-full object-contain" />
+                  <img src={getImageUrl(src, 160)} alt="" className="w-full h-full object-contain" />
                 </button>
               ))}
             </div>
@@ -385,7 +385,7 @@ const ProductDetail = () => {
                   className="w-14 h-14 rounded-lg overflow-hidden border-2 border-brand ring-2 ring-brand-light bg-surface"
                 >
                   <img
-                    src={getImageUrl(product.image_url) || 'https://via.placeholder.com/60'}
+                    src={getImageUrl(product.image_url, 160) || 'https://via.placeholder.com/60'}
                     alt={product.color}
                     className="w-full h-full object-contain"
                   />
@@ -398,7 +398,7 @@ const ProductDetail = () => {
                     className="w-14 h-14 rounded-lg overflow-hidden border-2 border-transparent hover:border-gray-300 bg-surface"
                   >
                     <img
-                      src={getImageUrl(v.image_url) || 'https://via.placeholder.com/60'}
+                      src={getImageUrl(v.image_url, 160) || 'https://via.placeholder.com/60'}
                       alt={v.color}
                       className="w-full h-full object-contain"
                     />

@@ -139,7 +139,7 @@ const Compare = () => {
                   <th key={p.id} className="p-3 align-top text-left border-b border-gray-200 min-w-[180px]">
                     <div className="relative bg-surface rounded w-full h-32 flex items-center justify-center overflow-hidden mb-2">
                       <img
-                        src={getImageUrl(p.image_url) || 'https://via.placeholder.com/200'}
+                        src={getImageUrl(p.image_url, 480) || 'https://via.placeholder.com/200'}
                         alt={p.name}
                         className="max-w-full max-h-full object-contain"
                       />

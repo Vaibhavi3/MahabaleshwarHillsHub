@@ -5,7 +5,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from app.database import engine, Base
-from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, pincode
+from app.routes import products, users, cart, orders, reviews, payments, coupons, recommendations, crm, stock_alerts, addresses, wishlist, saved_for_later, recently_viewed, return_requests, loyalty, referrals, gift_cards, qna, support, search, notifications, collections, pincode, media
 import logging
 
 # Configure logging
@@ -49,14 +49,22 @@ try:
         _seed_db = SessionLocal()
         try:
             _records = json.loads(_seed_file.read_text(encoding="utf-8"))
+            # One query for every (name, color) pair already in the table,
+            # instead of one query per seed row. With ~300 rows in the seed
+            # file, that was ~300 serial round trips to Postgres on every
+            # single cold boot before the app could start serving traffic -
+            # a major, silent contributor to "products load very late",
+            # since nothing (not even /health) is reachable until this
+            # finishes.
+            _existing_pairs = set(
+                _seed_db.query(models.Product.name, models.Product.color).all()
+            )
             _added = 0
             for _r in _records:
-                _exists = _seed_db.query(models.Product).filter(
-                    models.Product.name == _r["name"],
-                    models.Product.color == _r["color"],
-                ).first()
-                if _exists:
+                _key = (_r["name"], _r["color"])
+                if _key in _existing_pairs:
                     continue
+                _existing_pairs.add(_key)
                 _description = f"{_r['material']} - {_r['size']}" if _r.get("size") else _r["material"]
                 if _r.get("compare_at_price") and _r["compare_at_price"] > _r["price"]:
                     _description += f" (MRP Rs.{_r['compare_at_price']})"
@@ -144,6 +152,8 @@ app.include_router(search.router, prefix="/api", tags=["search"])
 app.include_router(notifications.router, prefix="/api", tags=["notifications"])
 app.include_router(collections.router, prefix="/api", tags=["collections"])
 app.include_router(pincode.router, prefix="/api", tags=["pincode"])
+# Not under /api, same as /static - it serves resized image files, not JSON.
+app.include_router(media.router)
 
 
 @app.get("/")

@@ -35,7 +35,7 @@ const CollectionsRail = () => {
           >
             {collection.cover_image ? (
               <img
-                src={getImageUrl(collection.cover_image)}
+                src={getImageUrl(collection.cover_image, 480)}
                 alt={collection.title}
                 loading="lazy"
                 decoding="async"

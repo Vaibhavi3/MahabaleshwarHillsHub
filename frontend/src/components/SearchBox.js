@@ -241,7 +241,7 @@ const SearchBox = ({ className }) => {
                   className="flex items-center gap-3 w-full text-left px-4 py-2 hover:bg-surface"
                 >
                   <img
-                    src={getImageUrl(product.image_url) || 'https://via.placeholder.com/40'}
+                    src={getImageUrl(product.image_url, 160) || 'https://via.placeholder.com/40'}
                     alt={product.name}
                     loading="lazy"
                     decoding="async"

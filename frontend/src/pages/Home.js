@@ -141,7 +141,7 @@ const Home = () => {
             >
               {categoryThumbs[cat.slug] && (
                 <img
-                  src={getImageUrl(categoryThumbs[cat.slug])}
+                  src={getImageUrl(categoryThumbs[cat.slug], 480)}
                   alt={cat.label}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />

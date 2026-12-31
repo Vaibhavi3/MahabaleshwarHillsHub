@@ -23,4 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping health endpoint
-        run: curl -fsS --max-time 60 https://mahabaleshwar-hills-hub-api.onrender.com/health
+        # The app's own startup work (pending-column migrations, catalogue
+        # seed sync) used to run ~300 serial DB queries before /health was
+        # even reachable, which is why most runs of this job were timing
+        # out and failing (see git history). That's fixed, but a single
+        # 60s budget still has no margin for Render's own cold-boot time
+        # on top of it, so this retries instead of failing outright on one
+        # slow boot.
+        run: curl -fsS --max-time 60 --retry 2 --retry-delay 10 --retry-all-errors https://mahabaleshwar-hills-hub-api.onrender.com/health
