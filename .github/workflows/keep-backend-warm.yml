@@ -13,6 +13,22 @@ name: Keep backend warm
 # upgrade happens, this workflow is the free stopgap; delete it if the
 # plan is upgraded, since it would then just be a wasted ping every 10
 # minutes.
+#
+# 2026-12-31 investigation: the last ~15 runs of this job almost all
+# failed with curl exit 22 / HTTP 429 from Render itself (confirmed via
+# `gh api .../actions/jobs/<id>/logs` - our own FastAPI app has no rate
+# limiting at all, so the 429 is Render's edge, not our code). This looks
+# like Render rate-limiting the shared IP pool GitHub-hosted Actions
+# runners come from, which many repos use for the same keep-alive trick -
+# and GitHub itself also visibly delayed/coalesced this "every 10
+# minutes" schedule to a real gap of several HOURS between runs under
+# load, which a sub-15-minute keep-alive cron cannot tolerate either way.
+# Added a browser-like User-Agent + retries below as a best-effort
+# mitigation, but neither problem is fixable from inside this repo - the
+# two durable fixes are (a) an external uptime monitor (UptimeRobot /
+# cron-job.org, free tier, pings from non-GitHub IPs on a real timer) or
+# (b) the Render Starter upgrade mentioned above. See today's PR
+# description for the full writeup.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -23,4 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping health endpoint
-        run: curl -fsS --max-time 60 https://mahabaleshwar-hills-hub-api.onrender.com/health
+        run: |
+          curl -fsS --max-time 60 \
+            --retry 4 --retry-all-errors --retry-delay 8 \
+            -A "Mozilla/5.0 (compatible; MahabaleshwarHillsHub-KeepWarm/1.0)" \
+            https://mahabaleshwar-hills-hub-api.onrender.com/health

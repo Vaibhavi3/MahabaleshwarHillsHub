@@ -227,6 +227,9 @@ export const api = {
     files.forEach((file) => formData.append('files', file));
     return client.post(`/reviews/${reviewId}/photos`, formData);
   },
+  getCustomerPhotoGallery: (limit = 16) => {
+    return client.get('/reviews/photos/gallery', { params: { limit } });
+  },
 
   // Product Q&A
   getProductQuestions: (productId) => {
