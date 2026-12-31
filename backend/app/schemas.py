@@ -454,6 +454,8 @@ class ReviewResponse(BaseModel):
     reviewer_name: str
     voted_helpful: bool
     photo_ids: list[int]
+    seller_reply: Optional[str] = None
+    seller_reply_at: Optional[datetime] = None
     created_at: datetime
 
     class Config:
@@ -462,6 +464,9 @@ class ReviewResponse(BaseModel):
 class ReviewHelpfulResponse(BaseModel):
     helpful_count: int
     voted_helpful: bool
+
+class SellerReplyRequest(BaseModel):
+    seller_reply: str = Field(..., min_length=1, max_length=2000)
 
 class QuestionCreate(BaseModel):
     product_id: int

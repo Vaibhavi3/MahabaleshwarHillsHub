@@ -21,7 +21,18 @@ export const getImageUrl = (path) => {
 // the photo id the review response gives us.
 export const getReviewPhotoUrl = (photoId) => `${API_URL}/reviews/photos/${photoId}`;
 
-const client = axios.create({ baseURL: API_URL });
+// The Render free-tier backend spins down after 15 minutes idle and pays a
+// ~50s cold-boot penalty on the next request (see .github/workflows/
+// keep-backend-warm.yml - that keep-alive ping is only a best-effort
+// mitigation, since GitHub Actions schedules themselves aren't guaranteed to
+// fire on time). Without a per-attempt timeout + retry, a cold GET either
+// hangs the page indefinitely or fails outright and leaves the shopper
+// stuck looking at a skeleton with no way forward but a manual refresh.
+const COLD_START_TIMEOUT_MS = 15000;
+const COLD_START_MAX_RETRIES = 3;
+const RETRYABLE_STATUS = [502, 503, 504];
+
+const client = axios.create({ baseURL: API_URL, timeout: COLD_START_TIMEOUT_MS });
 
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
@@ -33,7 +44,23 @@ client.interceptors.request.use((config) => {
 
 client.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config = error.config;
+    // Only retry safe, idempotent reads - never a POST/PUT/DELETE, which
+    // could otherwise double-submit an order, payment or review.
+    const isRetryableGet =
+      config &&
+      (config.method || 'get').toLowerCase() === 'get' &&
+      (!error.response || RETRYABLE_STATUS.includes(error.response.status) || error.code === 'ECONNABORTED');
+
+    if (isRetryableGet) {
+      config.__coldStartRetryCount = (config.__coldStartRetryCount || 0) + 1;
+      if (config.__coldStartRetryCount <= COLD_START_MAX_RETRIES) {
+        await new Promise((resolve) => setTimeout(resolve, config.__coldStartRetryCount * 3000));
+        return client(config);
+      }
+    }
+
     if (error.response?.status === 401) {
       store.dispatch(logout());
       store.dispatch(clearWishlist());
@@ -226,6 +253,12 @@ export const api = {
     const formData = new FormData();
     files.forEach((file) => formData.append('files', file));
     return client.post(`/reviews/${reviewId}/photos`, formData);
+  },
+  setSellerReply: (reviewId, sellerReply) => {
+    return client.put(`/reviews/${reviewId}/seller-reply`, { seller_reply: sellerReply });
+  },
+  deleteSellerReply: (reviewId) => {
+    return client.delete(`/reviews/${reviewId}/seller-reply`);
   },
 
   // Product Q&A

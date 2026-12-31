@@ -3,9 +3,10 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
-from app.utils.auth import get_current_user, get_current_user_optional
+from app.utils.auth import get_current_user, get_current_user_optional, get_current_admin_user
 from sqlalchemy import func
 from typing import Optional
+from datetime import datetime, timezone
 
 router = APIRouter()
 
@@ -51,6 +52,8 @@ def _to_response(review: models.Review, voted_review_ids: set) -> schemas.Review
         reviewer_name=_reviewer_name(review.user),
         voted_helpful=review.id in voted_review_ids,
         photo_ids=[p.id for p in review.photos],
+        seller_reply=review.seller_reply,
+        seller_reply_at=review.seller_reply_at,
         created_at=review.created_at,
     )
 
@@ -223,6 +226,49 @@ def toggle_review_helpful(
     db.commit()
     db.refresh(db_review)
     return schemas.ReviewHelpfulResponse(helpful_count=db_review.helpful_count, voted_helpful=voted)
+
+
+@router.put("/reviews/{review_id}/seller-reply", response_model=schemas.ReviewResponse)
+def set_seller_reply(
+    review_id: int,
+    reply: schemas.SellerReplyRequest,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(get_current_admin_user),
+):
+    """Set or update the store's public reply to a review, inspired by
+    Amazon/Flipkart/Etsy's "Seller Response" - admin-only, and always a
+    real reply the owner typed, never auto-generated."""
+    db_review = db.query(models.Review).filter(models.Review.id == review_id).first()
+    if not db_review:
+        raise HTTPException(status_code=404, detail="Review not found")
+
+    db_review.seller_reply = reply.seller_reply.strip()
+    db_review.seller_reply_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(db_review)
+
+    voted_review_ids = set()
+    return _to_response(db_review, voted_review_ids)
+
+
+@router.delete("/reviews/{review_id}/seller-reply", response_model=schemas.ReviewResponse)
+def delete_seller_reply(
+    review_id: int,
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(get_current_admin_user),
+):
+    """Remove the store's reply from a review - admin-only."""
+    db_review = db.query(models.Review).filter(models.Review.id == review_id).first()
+    if not db_review:
+        raise HTTPException(status_code=404, detail="Review not found")
+
+    db_review.seller_reply = None
+    db_review.seller_reply_at = None
+    db.commit()
+    db.refresh(db_review)
+
+    voted_review_ids = set()
+    return _to_response(db_review, voted_review_ids)
 
 
 @router.post("/reviews/{review_id}/photos", response_model=schemas.ReviewResponse)
