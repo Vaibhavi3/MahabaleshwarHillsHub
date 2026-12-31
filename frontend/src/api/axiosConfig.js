@@ -23,17 +23,47 @@ export const getReviewPhotoUrl = (photoId) => `${API_URL}/reviews/photos/${photo
 
 const client = axios.create({ baseURL: API_URL });
 
+// --- Cold-start visibility --------------------------------------------------
+// The backend runs on Render's free tier, which spins the service down
+// after 15 minutes idle; the next request then pays a real cold-boot
+// penalty (tens of seconds) before anything answers. Until now the
+// storefront gave no sign that was happening - a shopper just saw the
+// skeleton loaders sit there with no explanation, which reads as broken
+// and is exactly the "products load very late" complaint. This tracks how
+// many requests are currently in flight so ColdStartBanner can tell the
+// shopper what's actually going on instead of staying silent.
+const pendingRequestListeners = new Set();
+let pendingRequestCount = 0;
+
+const notifyPendingRequestListeners = () => {
+  pendingRequestListeners.forEach((listener) => listener(pendingRequestCount));
+};
+
+export const subscribeToPendingRequests = (listener) => {
+  pendingRequestListeners.add(listener);
+  listener(pendingRequestCount);
+  return () => pendingRequestListeners.delete(listener);
+};
+
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  pendingRequestCount += 1;
+  notifyPendingRequestListeners();
   return config;
 });
 
 client.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    pendingRequestCount = Math.max(0, pendingRequestCount - 1);
+    notifyPendingRequestListeners();
+    return response;
+  },
   (error) => {
+    pendingRequestCount = Math.max(0, pendingRequestCount - 1);
+    notifyPendingRequestListeners();
     if (error.response?.status === 401) {
       store.dispatch(logout());
       store.dispatch(clearWishlist());
