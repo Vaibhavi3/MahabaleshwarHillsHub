@@ -18,6 +18,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://mahabaleshwar-hills-hub-api.onrender.com" />
+    <script>
+      // The backend runs on Render's free plan and spins down after 15
+      // minutes idle, so the first request after a quiet spell pays a
+      // ~50s cold-boot penalty. Home.js's own fetch can't fire until the
+      // JS bundle has downloaded and parsed - this fires the wake-up
+      // request the instant the page starts loading instead, straight
+      // from the HTML, often several seconds earlier. Fire-and-forget:
+      // nothing reads the response, it just gets the backend booting
+      // sooner so Home.js's real fetch lands on an already-warm instance.
+      try {
+        fetch('https://mahabaleshwar-hills-hub-api.onrender.com/health', { mode: 'no-cors' }).catch(function () {});
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>

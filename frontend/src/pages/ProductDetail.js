@@ -15,6 +15,7 @@ import QnASection from '../components/QnASection';
 import OffersList from '../components/OffersList';
 import RecentlyViewed, { recordProductView } from '../components/RecentlyViewed';
 import SizeGuideModal from '../components/SizeGuideModal';
+import SlowLoadNotice from '../components/SlowLoadNotice';
 import { FiHeart, FiTruck, FiShield, FiRefreshCw, FiBell, FiCheck, FiMaximize } from 'react-icons/fi';
 import { parseProductSize } from '../utils/sizeGuide';
 import toast from 'react-hot-toast';
@@ -249,7 +250,9 @@ const ProductDetail = () => {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-4 py-8 animate-pulse">
+      <div className="container mx-auto px-4 py-8">
+        <SlowLoadNotice loading={loading} />
+        <div className="animate-pulse">
         <div className="h-3 bg-surface rounded w-1/3 mb-6" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
           <div className="flex gap-4 items-start">
@@ -267,6 +270,7 @@ const ProductDetail = () => {
             <div className="h-11 bg-surface rounded w-full mb-3" />
             <div className="h-11 bg-surface rounded w-full" />
           </div>
+        </div>
         </div>
       </div>
     );

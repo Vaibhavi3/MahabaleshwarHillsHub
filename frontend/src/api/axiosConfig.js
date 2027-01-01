@@ -445,6 +445,11 @@ export const api = {
   markNotificationRead: (id) => client.post(`/notifications/${id}/read`),
   markAllNotificationsRead: () => client.post('/notifications/read-all'),
 
+  // Web Push (browser push notifications for the same events the bell shows)
+  getVapidPublicKey: () => client.get('/push/vapid-public-key'),
+  subscribePush: (subscription) => client.post('/push/subscribe', subscription),
+  unsubscribePush: (payload) => client.post('/push/unsubscribe', payload),
+
   // CRM
   getCRMOverview: () => client.get('/crm/overview'),
   getCRMCustomers: (params) => client.get('/crm/customers', { params }),

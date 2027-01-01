@@ -613,6 +613,24 @@ class UnreadNotificationCountResponse(BaseModel):
     unread_count: int
 
 
+class VapidPublicKeyResponse(BaseModel):
+    public_key: Optional[str] = None
+
+
+class PushSubscriptionKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscriptionCreate(BaseModel):
+    endpoint: str
+    keys: PushSubscriptionKeys
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str
