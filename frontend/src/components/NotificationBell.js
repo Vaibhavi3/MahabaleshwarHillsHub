@@ -2,8 +2,16 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import api from '../api/axiosConfig';
+import toast from 'react-hot-toast';
+import {
+  enablePushNotifications,
+  disablePushNotifications,
+  hasActivePushSubscription,
+  isPushSupported,
+} from '../utils/pushNotifications';
 import {
   FiBell,
+  FiBellOff,
   FiPackage,
   FiAward,
   FiGift,
@@ -52,6 +60,8 @@ const NotificationBell = () => {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState(null); // null = not fetched yet
   const [unreadCount, setUnreadCount] = useState(0);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const containerRef = useRef(null);
   const navigate = useNavigate();
 
@@ -73,6 +83,34 @@ const NotificationBell = () => {
     const interval = setInterval(refreshUnreadCount, UNREAD_POLL_MS);
     return () => clearInterval(interval);
   }, [user, refreshUnreadCount]);
+
+  useEffect(() => {
+    if (!user || !isPushSupported()) return;
+    hasActivePushSubscription()
+      .then(setPushSubscribed)
+      .catch(() => {});
+  }, [user]);
+
+  const handleTogglePush = async (e) => {
+    e.stopPropagation();
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      if (pushSubscribed) {
+        await disablePushNotifications();
+        setPushSubscribed(false);
+        toast.success('Push notifications turned off');
+      } else {
+        await enablePushNotifications();
+        setPushSubscribed(true);
+        toast.success('Push notifications turned on');
+      }
+    } catch (error) {
+      toast.error(error.message || 'Could not update push notifications');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -148,6 +186,31 @@ const NotificationBell = () => {
               </button>
             )}
           </div>
+
+          {isPushSupported() && (
+            <button
+              type="button"
+              onClick={handleTogglePush}
+              disabled={pushBusy}
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-ink border-b border-gray-100 hover:bg-surface disabled:opacity-60"
+            >
+              {pushSubscribed ? (
+                <FiBellOff className="text-brand shrink-0" size={14} />
+              ) : (
+                <FiBell className="text-brand shrink-0" size={14} />
+              )}
+              <span className="flex-1 text-left">
+                {pushBusy
+                  ? 'Updating...'
+                  : pushSubscribed
+                  ? 'Push notifications on'
+                  : 'Get these as push notifications'}
+              </span>
+              <span className="text-brand underline underline-offset-2">
+                {pushSubscribed ? 'Turn off' : 'Turn on'}
+              </span>
+            </button>
+          )}
 
           {notifications === null ? (
             <p className="px-4 py-6 text-sm text-muted text-center">Loading&hellip;</p>

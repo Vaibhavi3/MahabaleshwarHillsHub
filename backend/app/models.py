@@ -780,3 +780,22 @@ class CollectionProduct(Base):
 
     collection = relationship("Collection", back_populates="items")
     product = relationship("Product")
+
+
+class PushSubscription(Base):
+    """A browser's Web Push subscription (endpoint + encryption keys),
+    saved when a signed-in customer turns on push notifications from the
+    header bell. Lets the same events already behind that bell - order
+    status, back-in-stock, price-drop, support replies, loyalty points -
+    reach the customer even when this site isn't open in a tab, the way
+    the Myntra/Nykaa/Ajio apps push order and stock updates to a phone's
+    lock screen. One browser can only be subscribed once (unique
+    endpoint); re-subscribing the same browser updates its keys in place."""
+    __tablename__ = "push_subscriptions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    endpoint = Column(String(500), unique=True, nullable=False)
+    p256dh_key = Column(String(255), nullable=False)
+    auth_key = Column(String(255), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../api/axiosConfig';
 import ProductCard from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
+import SlowLoadNotice from '../components/SlowLoadNotice';
 import { FiFilter, FiX, FiChevronDown, FiSearch, FiPackage, FiLoader } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { SOCK_SUBCATEGORIES } from '../constants/sockSubcategories';
@@ -440,6 +441,7 @@ const Products = () => {
         </aside>
 
         <div className="flex-1">
+          <SlowLoadNotice loading={loading} />
           {loading ? (
             <ProductGridSkeleton count={8} />
           ) : displayedProducts.length === 0 ? (

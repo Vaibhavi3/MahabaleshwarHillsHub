@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api, { getImageUrl } from '../api/axiosConfig';
 import ProductCard from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
+import SlowLoadNotice from '../components/SlowLoadNotice';
 import RecentlyViewed from '../components/RecentlyViewed';
 import RecommendedForYou from '../components/RecommendedForYou';
 import CollectionsRail from '../components/CollectionsRail';
@@ -217,6 +218,7 @@ const Home = () => {
             View All
           </Link>
         </div>
+        <SlowLoadNotice loading={loading} />
         {loading ? (
           <ProductGridSkeleton count={8} className="md:grid-cols-3 lg:grid-cols-4" />
         ) : (

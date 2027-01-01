@@ -56,8 +56,19 @@ With everything still in **test mode** (Stripe test keys, Razorpay test keys):
 2. Complete one real test-mode payment through both Razorpay and Stripe to confirm orders land correctly and admin dashboard (`/admin`, logged in as your admin user) shows them.
 3. Only once that works, switch `STRIPE_SECRET_KEY`/`STRIPE_PUBLISHABLE_KEY`/`RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` on Render (and the two `REACT_APP_*` keys on Vercel) to your live keys, and redeploy both.
 
+## Optional: browser push notifications
+
+Order status, back-in-stock, price-drop and support-reply updates can also reach customers as a real OS-level push notification (not just the header bell), even with the site closed - off by default until you set it up:
+
+1. `cd backend && pip install -r requirements.txt && python ../scripts/generate_vapid_keys.py` - generates a keypair locally, no third-party account needed.
+2. On Render, add the three printed values (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CLAIM_EMAIL`) as env vars on the backend service and redeploy.
+3. Run the migration once against production (see `scripts/migrate_add_push_subscriptions_table.py`'s docstring) if you don't want to wait for the next deploy to create the table automatically.
+
+That's it - once those env vars exist, the "Get these as push notifications" toggle appears in the header bell for signed-in customers.
+
 ## Known gaps to fix before/soon after launch
 
 - The 9 "Handmade Bags" products have no photos in the current data (see `scripts/CATALOG_REVIEW.txt`) and were not seeded. Add real photos and re-run `scripts/prepare_catalog.py`, or add them manually via `/admin`.
 - `scripts/CATALOG_REVIEW.txt` also lists the Home Slidders folder-to-SKU mapping (best-effort, sequential) and a handful of colour/photo mismatches - worth a quick visual spot-check against the live site.
 - Render's free Postgres/web-service tiers have cold starts and low resource limits - fine to launch, but if Instagram traffic spikes, consider upgrading the Render plan.
+- A GitHub Actions workflow that pinged `/health` every 10 minutes to stop the free-tier service from spinning down was removed (2027-01-01): GitHub was actually firing it only every 5-8 hours despite the schedule, and Render was returning 429 to it regardless, so it was silently doing nothing for weeks. The only durable fix for the cold-start delay itself is upgrading the Render web service to a paid plan (Starter, ~$7/month), which never spins down. Until then, `index.html` fires a wake-up ping the instant the page starts loading (before the JS bundle even parses) and the product grid shows a "waking up our server" message after a few seconds of loading, so the wait is shorter and no longer looks broken - but it doesn't eliminate the underlying delay.
