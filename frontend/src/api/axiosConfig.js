@@ -4,6 +4,7 @@ import { logout } from '../features/authSlice';
 import { clearWishlist } from '../features/wishlistSlice';
 import { clearSavedForLater } from '../features/savedForLaterSlice';
 import { clearCart } from '../features/cartSlice';
+import { trackRequestStart } from '../utils/coldStart';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
 const ASSET_BASE_URL = API_URL.replace(/\/api\/?$/, '');
@@ -28,12 +29,17 @@ client.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  config._stopColdStartTracking = trackRequestStart();
   return config;
 });
 
 client.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    response.config._stopColdStartTracking?.();
+    return response;
+  },
   (error) => {
+    error.config?._stopColdStartTracking?.();
     if (error.response?.status === 401) {
       store.dispatch(logout());
       store.dispatch(clearWishlist());
